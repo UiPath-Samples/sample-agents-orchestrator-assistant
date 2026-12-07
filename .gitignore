@@ -1,0 +1,42 @@
+# Secrets and local config
+.env
+.env.*
+*.pem
+*.pfx
+appsettings.*.local.json
+
+# UiPath Studio / CLI
+.local/
+.settings/
+.objects/
+.tmh/
+.screenshots/
+*.nupkg
+*.uipx
+.uipath/
+__uipath/
+
+# Node
+node_modules/
+dist/
+.npm/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# .NET
+bin/
+obj/
+*.user
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
