@@ -14,10 +14,10 @@
 const SPEC = __SPEC__;
 const MAX_CHARS = __MAX_OUTPUT_CHARS__;
 
-// Key names that look like a secret. "pass" counts unless it is part of a word such as passive,
-// passed, passing, passage, passenger or passport; pin and sas count only as a whole name or a suffix.
+// Key names that look like a secret. "pass" counts unless the letters right after it make a word such
+// as passive, passed, passing, passage, passenger or passport; pin and sas count only as a whole name or a suffix.
 const SECRET_KEY = new RegExp([
-  "password", "passwd", "passphrase", "pass(?![a-z]*(?:iv|ed|ing|age|enger|port))", "pwd",
+  "password", "passwd", "passphrase", "pass(?!(?:iv|ed|ing|age|enger|port))", "pwd",
   "secret", "licensekey", "token", "api[-_]?key", "private[-_]?key", "access[-_]?key",
   "credential", "conn(?:ection)?[-_]?str(?:ing)?", "authorization", "^auth$", "auth[-_]?(?:header|key|code)",
   "cookie", "bearer", "signature", "^pin$", "[-_]pin$", "^sas$", "sas[-_]?(?:token|key|url|uri)",

@@ -19,7 +19,11 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
     };
   }
   const runsBySchedule = { ...(state.runsBySchedule ?? {}) };
+  // Pages arrive newest first, so the last row read is the oldest job the scan has reached.
+  let oldestScanned = String(state.oldestScanned ?? "");
   for (const row of rows) {
+    const created = String(row?.CreationTime ?? "");
+    if (created && (!oldestScanned || created < oldestScanned)) oldestScanned = created;
     const id = String(row?.StartingScheduleId ?? "");
     if (!id) continue;
     const stamp = String(row?.StartTime || row?.CreationTime || "");
@@ -28,6 +32,7 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
   return {
     ...state,
     runsBySchedule,
+    oldestScanned,
     counts: { ...(state.counts ?? {}), triggeredJobs: (state.counts?.triggeredJobs ?? 0) + rows.length },
     paging: { ...(state.paging ?? {}), jobLast: rows.length }
   };

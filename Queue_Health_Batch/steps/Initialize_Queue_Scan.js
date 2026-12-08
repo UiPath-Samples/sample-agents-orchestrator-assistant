@@ -62,7 +62,10 @@
     counts: { itemsScanned: 0 },
     // queueRetry / itemRetry: the last request of that phase got HTTP 429 and is retried
     // once after a wait; retries counts them.
+    // itemPhase is the pass over the current queue ("recent", then "older" for open items
+    // below itemBoundaryId, the lowest Id the recent pass read); see Prepare_Queue_Items.
     paging: { queueSkip: 0, queuePages: 0, queueLast: 0, itemSkip: 0, itemPages: 0, itemLast: 0,
+              itemPhase: "recent", itemBoundaryId: 0, itemPassedWindow: false,
               queueRetry: false, itemRetry: false, retries: 0 },
     phases: { queuesDone: false, itemsDone: false },
     errors: [],

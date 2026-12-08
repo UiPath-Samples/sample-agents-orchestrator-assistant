@@ -12,7 +12,7 @@
           "LookbackDays": {
             "type": "integer",
             "title": "Lookback days",
-            "description": "Age of queue items considered. Defaults to 7.",
+            "description": "How far back Failed, Abandoned and Retried items are read. New and In Progress items count whatever their age. Defaults to 7.",
             "default": 7
           },
           "To": {

@@ -82,7 +82,7 @@ const allKeys = (value, at, out) => {
   return out;
 };
 const SECRET = new RegExp([
-  "password", "passwd", "passphrase", "pass(?![a-z]*(?:iv|ed|ing|age|enger|port))", "pwd",
+  "password", "passwd", "passphrase", "pass(?!(?:iv|ed|ing|age|enger|port))", "pwd",
   "secret", "licensekey", "token", "api[-_]?key", "private[-_]?key", "access[-_]?key",
   "credential", "conn(?:ection)?[-_]?str(?:ing)?", "authorization", "^auth$", "auth[-_]?(?:header|key|code)",
   "cookie", "bearer", "signature", "^pin$", "[-_]pin$", "^sas$", "sas[-_]?(?:token|key|url|uri)",
@@ -213,6 +213,16 @@ const rows = (n, make) => Array.from({ length: n }, (_, i) => make(i));
       `${k} dropped at top level, inside an object field and at depth, got ${show(r.Items[0])}`);
     cleanKeys(r, `new secret name ${k}`);
   }
+}
+
+// ---- "pass" is exempt only when the letters right after it make the word, not when one of
+// those endings shows up later in the name ----
+{
+  const names = ["PasscodeHashed", "PassKeyStorage", "UserPassForSharing", "PassThroughSetting"];
+  const content = { value: [{ Id: 1, SpecificContent: { Keep: "k", ...Object.fromEntries(names.map((k) => [k, "v-" + k])) } }] };
+  const r = shape("Get_Queue_Items", { FolderId: 3, Select: "Id,SpecificContent" }, content, CAP, "pass names");
+  for (const k of names) check(!(k in r.Items[0].SpecificContent), `${k} is removed, got ${show(r.Items[0])}`);
+  check(r.Items[0].SpecificContent.Keep === "k", "a harmless key beside them is kept");
 }
 
 // ---- S4 false-positive guard: harmless look-alikes are kept at depth ----
@@ -446,6 +456,23 @@ for (const x of RESPONSES) {
     check(!out.includes("]:") && out.includes("] :") && one(out) === out, `reference definition is broken wherever it sits: ${JSON.stringify(t)} -> ${JSON.stringify(out)}`);
   }
   check(one("_https://evil.example/a") === "_hxxps://evil.example/a" && one("x.http://y") === "x.hxxp://y", "a scheme right after a word character or underscore is defanged too");
+  // Scheme variants a browser still follows, and autolinks of any scheme.
+  for (const [input, expected] of [
+    ["<https:\\\\evil.example/x>", "< hxxps:\\\\evil.example/x>"],
+    ["<HTTP:/\\evil.example>", "< hxxp:/\\evil.example>"],
+    ["https:/evil.example and http:\\evil.example", "hxxps:/evil.example and hxxp:\\evil.example"],
+    ["<https://evil.example/x>", "< hxxps://evil.example/x>"],
+    ["<javascript:alert(1)>", "< javascript:alert(1)>"],
+    ["<JavaScript:alert(1)>", "< JavaScript:alert(1)>"],
+    ["<data:text/html,x>", "< data:text/html,x>"],
+    ["<ftp://evil.example/x>", "< ftp://evil.example/x>"],
+    ["<mailto:someone>", "< mailto:someone>"],
+    ["<soap:Envelope>", "< soap:Envelope>"],
+  ]) {
+    check(one(input) === expected && one(expected) === expected, `scheme variant or autolink is broken: ${JSON.stringify(input)} -> ${JSON.stringify(one(input))}`);
+  }
+  check(one("HTTP: 500 from the portal") === "HTTP: 500 from the portal" && one("ratio 3:4 <b:1> a < b: c") === "ratio 3:4 <b:1> a < b: c" && one("</soap:Envelope>") === "</soap:Envelope>",
+    "text that is not a link is untouched: a scheme with no slash after it, a one-letter name, a closing tag");
   for (const tag of ["img", "a", "iframe", "svg", "video", "audio", "source", "link", "object", "embed"]) {
     const IMG = tag.toUpperCase();
     check(one(`x <${tag} src=1>`) === `x < ${tag} src=1>` && one(`<${IMG}/>`) === `< ${IMG}/>` && one(`<${tag}>`) === `< ${tag}>` && one(`<${tag}`) === `< ${tag}`, `<${tag} is broken (case-insensitive; space, slash, > or end)`);

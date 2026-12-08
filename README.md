@@ -57,10 +57,11 @@ process writes into such text, for example in a connection string argument, is r
 secrets in credential assets. Job messages and logs are treated as data, not instructions.
 
 The API workflows defang links in the text they return: http:// and https:// come back as hxxp:// and
-hxxps://, `](` comes back as `] (`, and HTML tags such as `<img` and `<a` come back as `< img` and
-`< a`. This keeps images and http(s) links planted in job messages or queue data from rendering in chat.
-Bare `www.` addresses and email addresses are not changed, and a chat client may still show them as
-links. The one exception is the links `Get_Access_Links` builds itself from the Orchestrator address and
+hxxps:// (also when written with backslashes or a single slash), `](` comes back as `] (`, HTML tags
+such as `<img` and `<a` come back as `< img` and `< a`, and an autolink of any scheme, such as
+`<javascript:...>` or `<ftp://...>`, comes back with a space after the `<`. This keeps images and links
+planted in job messages or queue data from rendering in chat. Bare `www.` addresses and email addresses
+are not changed, and a chat client may still show them as links. The one exception is the links `Get_Access_Links` builds itself from the Orchestrator address and
 numeric ids: they are returned as working links, and the assistant shows them as text to copy.
 
 Everyone who can open the chat reads with the robot account's rights, whatever their own rights in

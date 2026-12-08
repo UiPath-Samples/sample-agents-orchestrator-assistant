@@ -7,6 +7,19 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
   // Successful and Deleted items are excluded deliberately: they are the bulk of a
   // busy queue and none of the findings depend on them. The exclusion is reported.
   const actionable = "(Status eq 'New' or Status eq 'InProgress' or Status eq 'Failed' or Status eq 'Abandoned' or Status eq 'Retried')";
+  const open = "(Status eq 'New' or Status eq 'InProgress')";
+  // /odata/QueueItems rejects CreationTime in $filter and $orderby (400 Invalid OData
+  // query options), so the window cannot be asked for. A queue is read in up to two passes,
+  // both ordered by Id, which grows with creation time:
+  //   "recent"  every actionable item, newest first, until an item older than the window
+  //             shows the window has been passed (or the queue ends);
+  //   "older"   only when "recent" stopped at the window: the New and In Progress items below
+  //             the lowest Id already read, oldest first. An item stuck for weeks or an old
+  //             backlog is still open today, whatever the window.
+  const older = state.paging?.itemPhase === "older";
+  const filter = older
+    ? "QueueDefinitionId eq " + String(queue.id ?? 0) + " and " + open + " and Id lt " + String(state.paging?.itemBoundaryId ?? 0)
+    : "QueueDefinitionId eq " + String(queue.id ?? 0) + " and " + actionable;
   return {
     // True when the last request was rate limited: the workflow waits before this retry.
     retryWait: Boolean(state.paging?.itemRetry),
@@ -14,11 +27,8 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
     headers: { "X-UIPATH-OrganizationUnitId": String(queue.folderId ?? 0) },
     query: {
       "$select": "Id,Reference,Status,CreationTime,StartProcessing,EndProcessing,DueDate,RiskSlaDate,RetryNumber,ProcessingException,ProcessingExceptionType,QueueDefinitionId",
-      "$filter": "QueueDefinitionId eq " + String(queue.id ?? 0) + " and " + actionable,
-      // CreationTime is not filterable/sortable on /odata/QueueItems (400 Invalid
-      // OData query options); the window is applied client-side in the accumulator
-      // and paging orders by Id, which is monotonic with creation.
-      "$orderby": "Id asc",
+      "$filter": filter,
+      "$orderby": older ? "Id asc" : "Id desc",
       "$top": String(config.itemPageSize ?? 100),
       "$skip": String(state.paging?.itemSkip ?? 0),
       "$count": "true"

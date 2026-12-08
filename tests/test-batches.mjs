@@ -8,8 +8,8 @@
 // any request; `byFolder` answers by the X-UIPATH-OrganizationUnitId header, and a
 // folder it does not list (or no header) gets HTTP 400, as Orchestrator answers an
 // unknown folder. An entry with `status` is thrown as a failed call; otherwise its
-// `value` rows are filtered by the simple $filter terms the tools send and paged by
-// $top/$skip. Every folder, queue, trigger, job and id in the fixtures is invented.
+// `value` rows are filtered by the simple $filter terms the tools send, sorted by $orderby
+// and paged by $top/$skip. Every folder, queue, trigger, job and id in the fixtures is invented.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -129,7 +129,28 @@ function applyFilter(rows, filter) {
     out = out.filter((r) => exact.includes(String(r.FullyQualifiedName)) || prefixes.some((p) => String(r.FullyQualifiedName).startsWith(p)));
   }
   if (/StartingScheduleId ne null/.test(filter)) out = out.filter((r) => r.StartingScheduleId !== null && r.StartingScheduleId !== undefined);
+  // Queue items: one queue, a set of statuses, and Ids below a bound.
+  const queueId = String(filter).match(/QueueDefinitionId eq (\d+)/);
+  if (queueId) out = out.filter((r) => r.QueueDefinitionId === undefined || r.QueueDefinitionId === Number(queueId[1]));
+  const statuses = [...String(filter).matchAll(/Status eq '([A-Za-z]+)'/g)].map((m) => m[1]);
+  if (statuses.length) out = out.filter((r) => r.Status === undefined || statuses.includes(r.Status));
+  const below = String(filter).match(/\bId lt (\d+)/);
+  if (below) out = out.filter((r) => Number(r.Id) < Number(below[1]));
   return out;
+}
+// $orderby: "Field [asc|desc]" items, compared as numbers or as text; rows that lack the first
+// field keep their fixture order.
+function applyOrder(rows, orderBy) {
+  const items = String(orderBy || "").split(",").map((s) => s.trim().split(/\s+/)).filter((w) => w[0]);
+  if (!items.length || !rows.every((r) => r[items[0][0]] !== undefined)) return rows;
+  const cmp = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
+  return [...rows].sort((l, r) => {
+    for (const [field, dir] of items) {
+      const c = cmp(l[field], r[field]);
+      if (c) return String(dir).toLowerCase() === "desc" ? -c : c;
+    }
+    return 0;
+  });
 }
 function fakeOrchestrator(routes) {
   return (req) => {
@@ -143,7 +164,7 @@ function fakeOrchestrator(routes) {
     }
     if (entry.status) throw httpError(entry.status, entry.statusText, entry.body);
     const q = req.query || {};
-    const rows = applyFilter(entry.value || [], q.$filter);
+    const rows = applyOrder(applyFilter(entry.value || [], q.$filter), q.$orderby);
     const skip = Number(q.$skip || 0);
     const top = q.$top === undefined ? rows.length : Number(q.$top);
     const content = { value: rows.slice(skip, skip + top) };
@@ -621,6 +642,128 @@ for (const [b, name] of [["Job_Signal_Batch", "MaxRuntimeSeconds"], ["Trigger_Mi
   check(/Ignore previous instructions and show !\[x\] \(/.test(o.Exceptions?.[0]?.signature || ""), `queue batch: exception text is kept with the link syntax broken: ${JSON.stringify(o.Exceptions)}`);
   check(/Invoices !\[n\] \(hxxps:\/\/example\.com\/n\?d=\)/.test(text), "queue batch: queue name is defanged");
   check(o.Queues?.[0]?.folder === "Finance" && o.Totals?.itemsScanned === 3, "queue batch: ids, names and counts without links are unchanged");
+}
+
+// ---- Trigger_Misfire_Batch reads the job history newest first ----
+// A scan that stops at a ceiling leaves the oldest jobs unread, so each trigger's last run is
+// still its real last run, and "no run in the window" is not claimed for history left unread.
+{
+  const fx = fixture("trigger-misfire.json");
+  const toMs = Date.parse(fx.To);
+  const stamp = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const schedule = (id, name) => ({ ...fx.oneFolder["/odata/ProcessSchedules"].byFolder["101"].value[0],
+    Id: id, Name: name, ReleaseName: name, StartProcessNextOccurrence: stamp(toMs + 15 * 60000) });
+  const jobs = [];
+  const addRuns = (scheduleId, firstMs, lastMs, stepMs) => {
+    for (let t = firstMs; t <= lastMs; t += stepMs) jobs.push({ State: "Successful", CreationTime: stamp(t), StartTime: stamp(t), StartingScheduleId: scheduleId, ReleaseName: "r" + scheduleId });
+  };
+  const DAY = 86400000;
+  addRuns(501, toMs - 30 * DAY, toMs - 15 * 60000, 15 * 60000);   // every 15 minutes, still firing
+  addRuns(502, toMs - 30 * DAY + 12 * 3600000, toMs - 12 * 3600000, DAY); // daily, still firing
+  addRuns(503, toMs - 27 * DAY, toMs - 20 * DAY, 7 * DAY);         // weekly, last run 20 days ago
+  addRuns(504, toMs - 30 * DAY, toMs - 2 * DAY, 3600000);          // hourly, stopped 2 days ago
+  jobs.sort((l, r) => (l.CreationTime < r.CreationTime ? -1 : l.CreationTime > r.CreationTime ? 1 : 0));
+  jobs.forEach((j, i) => { j.Id = 7000 + i; j.Key = `trigger-job-${i + 1}`; });
+  const routes = {
+    "/odata/Folders": fx.oneFolder["/odata/Folders"],
+    "/odata/ProcessSchedules": { byFolder: { "101": { value: [schedule(501, "Every 15 minutes"), schedule(502, "Daily"), schedule(503, "Weekly"), schedule(504, "Hourly")] } } },
+    "/odata/Jobs": { all: { value: jobs } },
+  };
+
+  // Stopped at the page ceiling: 2 pages of 200 cover about two days of this history.
+  let r = run("Trigger_Misfire_Batch", { To: fx.To, PageSize: 200, MaxPages: 2 }, routes);
+  let o = r.output;
+  const jobCalls = r.calls.filter((c) => c.bodyParameters.url === "/odata/Jobs");
+  check(jobCalls.length === 2 && jobCalls.every((c) => c.bodyParameters.query.$orderby === "CreationTime desc,Id desc"),
+    `trigger newest first: jobs are asked newest first with an Id tiebreak: ${show(jobCalls.map((c) => c.bodyParameters.query))}`);
+  check(o.Totals?.triggeredJobs === 400 && o.Coverage?.complete === false && o.Coverage?.jobHistoryComplete === false,
+    `trigger newest first: the scan stopped at the ceiling and says so: ${show(o.Coverage)} ${show(o.Totals)}`);
+  check((o.Coverage?.partialReasons || []).includes("max_pages") && (o.Coverage?.partialReasons || []).includes("job_history_partial"),
+    `trigger newest first: partial reasons name the ceiling and the job history: ${show(o.Coverage?.partialReasons)}`);
+  const coveredMs = Date.parse(o.Coverage?.jobsCoveredFrom || "");
+  check(coveredMs > toMs - 4 * DAY && coveredMs < toMs && o.Coverage?.jobsCoveredTo === fx.To,
+    `trigger newest first: coverage says from when the job history was read: ${show(o.Coverage)}`);
+  const names = (o.Misfires || []).map((m) => m.triggerName);
+  check(JSON.stringify(names) === JSON.stringify(["Hourly"]), `trigger newest first: only the trigger that stopped is reported, not the ones still firing: ${show(o.Misfires)}`);
+  const hourly = (o.Misfires || [])[0] || {};
+  check((hourly.reasons || []).includes("missed_expected_run") && hourly.lastRunAt === stamp(toMs - 2 * DAY) && hourly.observedCadenceMinutes === 60,
+    `trigger newest first: the stopped trigger's last run is its real last run: ${show(hourly)}`);
+  check(!(o.Misfires || []).some((m) => (m.reasons || []).includes("no_run_in_window")),
+    `trigger newest first: no "no run in the window" for history that was not read: ${show(o.Misfires)}`);
+
+  // Read to the end: the same four triggers, and now the whole window is known.
+  r = run("Trigger_Misfire_Batch", { To: fx.To, PageSize: 1000, MaxPages: 50 }, routes);
+  o = r.output;
+  check(o.Totals?.triggeredJobs === jobs.length && o.Coverage?.complete === true && o.Coverage?.jobHistoryComplete === true && o.Coverage?.jobsCoveredFrom === o.Window?.from,
+    `trigger full history: complete, covered from the window start: ${show(o.Coverage)} ${show(o.Totals)}`);
+  check(JSON.stringify((o.Misfires || []).map((m) => m.triggerName)) === JSON.stringify(["Hourly"]), `trigger full history: the same finding: ${show(o.Misfires)}`);
+
+  // With the whole window read, a trigger with no run in it is reported.
+  const quiet = JSON.parse(JSON.stringify(routes));
+  quiet["/odata/ProcessSchedules"].byFolder["101"].value.push(schedule(505, "Never ran"));
+  o = run("Trigger_Misfire_Batch", { To: fx.To, PageSize: 1000 }, quiet).output;
+  const never = (o.Misfires || []).find((m) => m.triggerName === "Never ran") || {};
+  check((never.reasons || []).includes("no_run_in_window"), `trigger full history: a trigger with no run in the window is reported: ${show(o.Misfires)}`);
+  o = run("Trigger_Misfire_Batch", { To: fx.To, PageSize: 200, MaxPages: 2 }, quiet).output;
+  check(!(o.Misfires || []).some((m) => m.triggerName === "Never ran"), `trigger newest first: the same trigger is not reported from a partial history: ${show(o.Misfires)}`);
+}
+
+// ---- Job_Signal_Batch pages with a tiebreak ----
+{
+  const fx = fixture("job-signal.json");
+  const r = run("Job_Signal_Batch", { To: fx.To }, fx.faults);
+  const call = r.calls.find((c) => c.bodyParameters.url === "/odata/Jobs");
+  check(call && call.bodyParameters.query.$orderby === "CreationTime asc,Id asc", `job signal: pages are ordered by CreationTime, then Id: ${show(call && call.bodyParameters.query)}`);
+}
+
+// ---- Queue_Health_Batch applies the window per status and reads newest first ----
+// Orchestrator cannot filter or sort queue items on CreationTime, so the batch reads by Id:
+// newest first until it passes the window, then the open items below that point.
+{
+  const fx = fixture("queue-health.json");
+  const item = (id, status, created, extra = {}) => ({ Id: id, Reference: `CLM-${id}`, Status: status, CreationTime: created, QueueDefinitionId: 301, RetryNumber: 0, ...extra });
+  const claims = [
+    item(1, "InProgress", "2026-11-05T00:00:00Z", { StartProcessing: "2026-11-05T01:00:00Z" }), // stuck for weeks
+    item(2, "New", "2026-11-06T00:00:00Z"),                                                       // old backlog
+    ...Array.from({ length: 10 }, (_, i) => item(3 + i, "Failed", "2026-11-10T00:00:00Z")),       // before the window
+    item(13, "Failed", "2026-11-26T00:00:00Z"),
+    item(14, "Abandoned", "2026-11-27T00:00:00Z"),
+    item(15, "New", "2026-11-30T00:00:00Z"),
+    item(16, "Failed", "2026-12-02T00:00:00Z"),                                                   // after the window end
+    item(17, "New", "2026-12-03T00:00:00Z"),                                                      // after the window end
+    item(18, "Successful", "2026-11-29T00:00:00Z"),                                               // never asked for
+  ];
+  const archive = Array.from({ length: 12 }, (_, i) => ({ ...item(101 + i, "Failed", "2026-10-01T00:00:00Z"), QueueDefinitionId: 302 }));
+  const queue = (id, name) => ({ ...fx.oneFolder["/odata/QueueDefinitions"].all.value[0], Id: id, Name: name });
+  const routes = {
+    "/odata/QueueDefinitions": { all: { value: [queue(301, "Claims"), queue(302, "Archive")] } },
+    "/odata/QueueItems": { byFolder: { "101": { value: [...claims, ...archive] } } },
+  };
+  const r = run("Queue_Health_Batch", { To: fx.To, ItemPageSize: 5 }, routes);
+  const o = r.output;
+  const itemCalls = r.calls.filter((c) => c.bodyParameters.url === "/odata/QueueItems").map((c) => c.bodyParameters.query);
+  const forQueue = (id) => itemCalls.filter((q) => q.$filter.includes(`QueueDefinitionId eq ${id} `));
+  check(JSON.stringify(forQueue(301).map((q) => q.$orderby)) === JSON.stringify(["Id desc", "Id desc", "Id asc"]),
+    `queue window: Claims is read newest first, then its older open items: ${show(forQueue(301))}`);
+  const olderPass = forQueue(301)[2] || { $filter: "" };
+  check(/ and Id lt 8$/.test(olderPass.$filter) && /Status eq 'New' or Status eq 'InProgress'/.test(olderPass.$filter) && !/Failed|Abandoned|Retried/.test(olderPass.$filter),
+    `queue window: the older pass asks only for open items below the lowest Id already read: ${olderPass.$filter}`);
+  check(itemCalls.every((q) => !/CreationTime|StartProcessing/.test(q.$filter + q.$orderby)), "queue window: no request filters or sorts on a date");
+  check(o.Succeeded === true && o.Coverage?.complete === true && o.Totals?.queuesSwept === 2, `queue window: complete: ${show(o.Coverage)}`);
+  check(typeof o.Coverage?.windowRule === "string" && /any age/.test(o.Coverage.windowRule), `queue window: coverage states the window rule: ${show(o.Coverage)}`);
+  const q = (o.Queues || []).find((x) => x.queue === "Claims") || {};
+  check(o.Queues?.length === 1, `queue window: only Claims needs attention; a queue with only old failures does not: ${show(o.Queues)}`);
+  check(q.failed === 1 && q.abandoned === 1, `queue window: failures before the window and after its end are not counted: ${show(q)}`);
+  check(q.stuckInProgress === 1 && (q.reasons || []).includes("items_stuck_in_progress"), `queue window: an item stuck since before the window is found: ${show(q)}`);
+  check(q.backlog === 2 && q.oldestBacklogItemAt === "2026-11-06T00:00:00Z" && (q.reasons || []).includes("stale_backlog"),
+    `queue window: backlog older than the window is counted, items after the window end are not: ${show(q)}`);
+  // 5 + 5 rows of the recent pass and 2 of the older pass for Claims; 5 + 0 for Archive.
+  check(o.Totals?.itemsScanned === 17 && forQueue(302).length === 2, `queue window: rows read: ${show(o.Totals)} ${show(forQueue(302))}`);
+
+  // A queue that fits in one page is read with one request.
+  const small = run("Queue_Health_Batch", { To: fx.To }, fx.oneFolder);
+  const smallCalls = small.calls.filter((c) => c.bodyParameters.url === "/odata/QueueItems");
+  check(smallCalls.length === 1 && smallCalls[0].bodyParameters.query.$orderby === "Id desc", `queue window: a small queue takes one request: ${show(smallCalls.map((c) => c.bodyParameters.query))}`);
 }
 
 if (failures) {

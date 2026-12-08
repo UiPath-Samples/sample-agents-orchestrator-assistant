@@ -11,10 +11,28 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
   })();
   const content = parse(source?.content);
   const allRows = Array.isArray(content?.value) ? content.value : [];
-  // Client-side window: /odata/QueueItems rejects CreationTime in $filter, so the
-  // lookback is enforced here. Rows are already status-pruned server-side.
+  // Client-side window: /odata/QueueItems rejects CreationTime in $filter, so the window
+  // is enforced here. Rows are already status-pruned server-side.
+  //   - an item created after the window end is left out, whatever its status;
+  //   - a New or In Progress item counts whatever its age: it is open now;
+  //   - a Failed, Abandoned or Retried item counts only when created inside the window.
   const fromMs = Date.parse(config.from ?? "") || 0;
-  const rows = allRows.filter(r => (Date.parse(r?.CreationTime ?? "") || 0) >= fromMs);
+  const toMs = Date.parse(config.to ?? "") || 0;
+  const createdMs = r => Date.parse(r?.CreationTime ?? "") || 0;
+  const isOpen = r => r?.Status === "New" || r?.Status === "InProgress";
+  const rows = allRows.filter(r => (!toMs || createdMs(r) <= toMs) && (isOpen(r) || createdMs(r) >= fromMs));
+  // The "recent" pass reads newest first: a row older than the window means every later
+  // row is older too, so the pass stops there. The lowest Id read so far is where the
+  // "older" pass for open items takes over.
+  const recentPass = state.paging?.itemPhase !== "older";
+  const passedWindow = recentPass && allRows.some(r => createdMs(r) > 0 && createdMs(r) < fromMs);
+  let boundaryId = Number(state.paging?.itemBoundaryId ?? 0) || 0;
+  if (recentPass) {
+    for (const r of allRows) {
+      const id = Number(r?.Id ?? 0) || 0;
+      if (id > 0 && (boundaryId === 0 || id < boundaryId)) boundaryId = id;
+    }
+  }
 
   // HTTP 429: wait and retry the same page once; a second 429 ends the sweep, since every
   // further request would be limited the same way.
@@ -106,9 +124,10 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
   return {
     ...state,
     stats,
-    // Paging and the scan ceiling must count SERVER rows (allRows): under Id asc
-    // ordering the oldest items come first, so a page fully outside the window
-    // filters to zero — counting filtered rows would end the sweep prematurely.
+    // Paging and the scan ceiling count SERVER rows (allRows): a page whose rows all fall
+    // outside the window filters to zero, and counting filtered rows would read that as
+    // the end of the queue.
     counts: { itemsScanned: (state.counts?.itemsScanned ?? 0) + allRows.length },
-    paging: { ...(state.paging ?? {}), itemRetry: false, itemLast: allRows.length }
+    paging: { ...(state.paging ?? {}), itemRetry: false, itemLast: allRows.length,
+      itemPassedWindow: passedWindow, itemBoundaryId: boundaryId }
   };

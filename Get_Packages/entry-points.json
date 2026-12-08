@@ -23,7 +23,7 @@
           "Filter": {
             "type": "string",
             "title": "Filter",
-            "description": "OData $filter expression. Filterable fields: Id, Title, Version, IsLatestVersion, IsActive, PackageType, TargetFramework, Published. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
+            "description": "OData $filter expression. Filterable fields: Id, Title, Version, IsLatestVersion, PackageType, Published. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
           },
           "Select": {
             "type": "string",
@@ -33,7 +33,7 @@
           "OrderBy": {
             "type": "string",
             "title": "Order by",
-            "description": "OData $orderby, for example \"Title desc\". Sortable fields: Title, Version, Published."
+            "description": "OData $orderby, for example \"Version desc\". Sortable fields: Version, Published."
           },
           "Top": {
             "type": "integer",

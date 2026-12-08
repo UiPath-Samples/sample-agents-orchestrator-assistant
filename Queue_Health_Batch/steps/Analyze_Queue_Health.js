@@ -94,6 +94,7 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
       itemPagesFetched: state.paging?.itemPages ?? 0,
       rateLimitRetries: state.paging?.retries ?? 0,
       excludedStatuses: ["Successful", "Deleted"],
+      windowRule: "Failed, Abandoned and Retried items created in the window; New and In Progress items of any age, created up to the window end.",
       rowsTruncated: Math.max(0, rows.length - (config.maxRows ?? 50)),
       errors: errors.slice(0, 10)
     },

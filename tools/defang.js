@@ -6,18 +6,20 @@
 // there is one copy of the rules, here. It defines `defang(value)`, a deep copy in which
 // string values and object keys are defanged (a key that collides with an earlier one
 // after defang is dropped); numbers, booleans and null are left alone:
-//   http:// and https:// (any case)  ->  hxxp:// and hxxps://
+//   http: and https: (any case) before / or \  ->  hxxp: and hxxps:   (so http://, https:\\ and http:/\ too)
 //   ](                               ->  ] (      (inline link and image syntax)
 //   ]:  anywhere                     ->  ] :      (reference definitions, however nested)
+//   <scheme:  for any scheme         ->  < scheme:   (autolinks: <javascript:...>, <data:...>, <ftp://...>, <mailto:...>)
 //   <img <a <iframe <svg <video <audio <source <link <object <embed <image <input
 //   <picture <track <frame <frameset <base <meta <style <body <form <math  ->  < img ...
 // Applying it twice gives the same result as once.
 const defangText = function (text) {
   return text
-    .replace(/http(s?):\/\//gi, function (m, s) { return "hxxp" + s.toLowerCase() + "://"; })
+    .replace(/http(s?):(?=[\/\\])/gi, function (m, s) { return "hxxp" + s.toLowerCase() + ":"; })
     .replace(/\]\(/g, "] (")
     .replace(/\]:/g, "] :")
-    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\s\/>]|$))/gi, "< ");
+    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\s\/>]|$))/gi, "< ")
+    .replace(/<(?=[a-z][a-z0-9+.-]{1,31}:)/gi, "< ");
 };
 const defang = function (value) {
   if (typeof value === "string") return defangText(value);

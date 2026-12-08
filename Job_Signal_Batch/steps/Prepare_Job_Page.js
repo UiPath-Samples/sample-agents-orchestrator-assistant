@@ -24,7 +24,8 @@ const state = untyped($context.outputs?.["Job_Signal_State"] ?? $context.outputs
     query: {
       "$select": select,
       "$filter": "CreationTime ge " + config.from + " and CreationTime le " + config.to,
-      "$orderby": "CreationTime asc",
+      // Id breaks ties, so jobs created in the same instant are not skipped or read twice across pages.
+      "$orderby": "CreationTime asc,Id asc",
       "$top": String(config.pageSize ?? 200),
       "$skip": String(paging.skip ?? 0),
       "$count": "true"

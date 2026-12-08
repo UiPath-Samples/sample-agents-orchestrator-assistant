@@ -28,7 +28,6 @@
         "ProvisionType",
         "PermissionModel",
         "FeedType",
-        "IsPersonal",
         "Description"
       ],
       "filterable": [
@@ -37,8 +36,7 @@
         "DisplayName",
         "FullyQualifiedName",
         "ParentId",
-        "FolderType",
-        "IsPersonal"
+        "FolderType"
       ],
       "sortable": [
         "Id",
@@ -82,7 +80,8 @@
       "hints": {
         "Name": "DisplayName",
         "Path": "FullyQualifiedName",
-        "Type": "FolderType"
+        "Type": "FolderType",
+        "IsPersonal": "FolderType"
       },
       "topMax": 1000
     },
@@ -117,10 +116,7 @@
         "Key",
         "Name",
         "ProcessKey",
-        "ProcessVersion",
         "ProcessType",
-        "IsLatestVersion",
-        "IsProcessDeleted",
         "TargetFramework",
         "CreationTime",
         "LastModificationTime"
@@ -213,13 +209,10 @@
         "Title",
         "Version",
         "IsLatestVersion",
-        "IsActive",
         "PackageType",
-        "TargetFramework",
         "Published"
       ],
       "sortable": [
-        "Title",
         "Version",
         "Published"
       ],
@@ -744,7 +737,7 @@
     },
     {
       "name": "Get_Queue_Items",
-      "description": "Lists the items of the queues in a folder, or reads one by Id. FolderId is required. Filter on QueueDefinitionId (from Get_Queues), not on the queue name. SpecificContent, Output and ProcessingException hold business data and are returned only when named in Select. Orchestrator rate limits this endpoint. Page size defaults to 50, maximum 100.",
+      "description": "Lists the items of the queues in a folder, or reads one by Id. FolderId is required. Filter on QueueDefinitionId (from Get_Queues), not on the queue name. Orchestrator does not filter queue items on dates, and does not sort them on CreationTime: for the newest items use OrderBy Id desc, and read the dates from the rows. SpecificContent, Output and ProcessingException hold business data and are returned only when named in Select. Orchestrator rate limits this endpoint. Page size defaults to 50, maximum 100.",
       "endpoint": "/odata/QueueItems",
       "folder": "required",
       "keyType": "int",
@@ -775,28 +768,18 @@
       ],
       "filterable": [
         "Id",
-        "Key",
         "Status",
         "Reference",
         "QueueDefinitionId",
         "Priority",
-        "RetryNumber",
-        "CreationTime",
-        "DeferDate",
-        "DueDate",
-        "StartProcessing",
-        "EndProcessing",
         "ProcessingExceptionType",
         "ReviewStatus",
-        "RobotId",
-        "ExecutorJobKey",
-        "CreatorJobKey"
+        "RobotId"
       ],
       "sortable": [
         "Id",
         "Status",
         "Priority",
-        "CreationTime",
         "StartProcessing",
         "EndProcessing"
       ],

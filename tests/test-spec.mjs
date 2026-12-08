@@ -75,5 +75,25 @@ check(byName.Get_Triggers?.folder === "required", "Get_Triggers.folder is requir
 check(byName.Get_Folders?.folder === "tenant", "Get_Folders.folder is tenant");
 check(byName.Get_Jobs?.folder === "optional", "Get_Jobs.folder is optional");
 
+// Orchestrator answers HTTP 400 to these: "The property '<name>' cannot be used in the $filter
+// (or $orderby) query option", and for IsPersonal "Could not find a property named ...". Each was
+// asked of a live tenant, so a field listed here must not come back into the spec.
+const REJECTED = {
+  Get_Folders: { fields: ["IsPersonal"], filterable: ["IsPersonal"] },
+  Get_Processes: { filterable: ["ProcessVersion", "IsLatestVersion", "IsProcessDeleted"] },
+  Get_Packages: { filterable: ["IsActive", "TargetFramework"], sortable: ["Title"] },
+  Get_Queue_Items: {
+    filterable: ["Key", "RetryNumber", "CreationTime", "DeferDate", "DueDate", "StartProcessing", "EndProcessing", "ExecutorJobKey", "CreatorJobKey"],
+    sortable: ["CreationTime"],
+  },
+};
+for (const [tool, lists] of Object.entries(REJECTED)) {
+  for (const [list, names] of Object.entries(lists)) {
+    for (const name of names) check(!(byName[tool]?.[list] || []).includes(name), `${tool}.${list} does not list ${name}, which Orchestrator rejects`);
+  }
+}
+check((byName.Get_Queue_Items?.sortable || []).includes("Id") && (byName.Get_Queue_Items?.filterable || []).includes("Id"), "Get_Queue_Items can still be filtered and sorted on Id");
+check(/Id desc/.test(String(byName.Get_Queue_Items?.description)), "Get_Queue_Items description says how to read the newest items");
+
 if (failures) { console.error(`${failures} check(s) failed`); process.exit(1); }
 console.log("test-spec: all checks passed");

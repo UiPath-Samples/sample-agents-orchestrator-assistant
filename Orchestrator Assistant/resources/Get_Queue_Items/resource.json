@@ -4,7 +4,7 @@
   "referenceKey": "acd55cd6-b6fc-438a-8fbb-3a1b91dcaeb1",
   "name": "Get_Queue_Items",
   "type": "api",
-  "description": "Lists the items of the queues in a folder, or reads one by Id. FolderId is required. Filter on QueueDefinitionId (from Get_Queues), not on the queue name. SpecificContent, Output and ProcessingException hold business data and are returned only when named in Select. Orchestrator rate limits this endpoint. Page size defaults to 50, maximum 100.",
+  "description": "Lists the items of the queues in a folder, or reads one by Id. FolderId is required. Filter on QueueDefinitionId (from Get_Queues), not on the queue name. Orchestrator does not filter queue items on dates, and does not sort them on CreationTime: for the newest items use OrderBy Id desc, and read the dates from the rows. SpecificContent, Output and ProcessingException hold business data and are returned only when named in Select. Orchestrator rate limits this endpoint. Page size defaults to 50, maximum 100.",
   "location": "solution",
   "isEnabled": true,
   "inputSchema": {
@@ -24,7 +24,7 @@
       "Filter": {
         "type": "string",
         "title": "Filter",
-        "description": "OData $filter expression. Filterable fields: Id, Key, Status, Reference, QueueDefinitionId, Priority, RetryNumber, CreationTime, DeferDate, DueDate, StartProcessing, EndProcessing, ProcessingExceptionType, ReviewStatus, RobotId, ExecutorJobKey, CreatorJobKey. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
+        "description": "OData $filter expression. Filterable fields: Id, Status, Reference, QueueDefinitionId, Priority, ProcessingExceptionType, ReviewStatus, RobotId. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
       },
       "Select": {
         "type": "string",
@@ -34,7 +34,7 @@
       "OrderBy": {
         "type": "string",
         "title": "Order by",
-        "description": "OData $orderby, for example \"Id desc\". Sortable fields: Id, Status, Priority, CreationTime, StartProcessing, EndProcessing."
+        "description": "OData $orderby, for example \"Id desc\". Sortable fields: Id, Status, Priority, StartProcessing, EndProcessing."
       },
       "Top": {
         "type": "integer",

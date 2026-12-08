@@ -32,13 +32,23 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
   let queueIndex = state.queueIndex ?? 0;
   let itemSkip = (paging.itemSkip ?? 0) + last;
   let queuesSwept = state.queuesSwept ?? 0;
+  let itemPhase = paging.itemPhase === "older" ? "older" : "recent";
+  let itemBoundaryId = paging.itemBoundaryId ?? 0;
 
-  // A short page finishes the current queue and moves to the next; the sweep ends
-  // only when every queue has been walked or a ceiling is reached.
+  // A short page is the end of the rows a pass asked for, so the queue is finished and the
+  // sweep moves to the next one. A full page of the "recent" pass that reached an item older
+  // than the window ends that pass, and the "older" pass reads the open items below it.
+  // The sweep ends only when every queue has been walked or a ceiling is reached.
   // A queue whose read failed moves on too, but does not count as swept.
-  if (last < (config.itemPageSize ?? 100)) {
+  const short = last < (config.itemPageSize ?? 100);
+  if (state.queueFailed || short) {
     queueIndex += 1;
     if (!state.queueFailed) queuesSwept += 1;
+    itemSkip = 0;
+    itemPhase = "recent";
+    itemBoundaryId = 0;
+  } else if (itemPhase === "recent" && paging.itemPassedWindow) {
+    itemPhase = "older";
     itemSkip = 0;
   }
 
@@ -49,6 +59,6 @@ const state = untyped($context.outputs?.["Queue_State"] ?? $context.outputs?.["I
 
   return {
     ...state, ceiling, queueIndex, queuesSwept, queueFailed: false,
-    paging: { ...paging, itemPages: pages, itemSkip },
+    paging: { ...paging, itemPages: pages, itemSkip, itemPhase, itemBoundaryId, itemPassedWindow: false },
     phases: { ...(state.phases ?? {}), itemsDone: done }
   };

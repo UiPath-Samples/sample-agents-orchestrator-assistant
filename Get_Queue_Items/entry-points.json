@@ -23,7 +23,7 @@
           "Filter": {
             "type": "string",
             "title": "Filter",
-            "description": "OData $filter expression. Filterable fields: Id, Key, Status, Reference, QueueDefinitionId, Priority, RetryNumber, CreationTime, DeferDate, DueDate, StartProcessing, EndProcessing, ProcessingExceptionType, ReviewStatus, RobotId, ExecutorJobKey, CreatorJobKey. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
+            "description": "OData $filter expression. Filterable fields: Id, Status, Reference, QueueDefinitionId, Priority, ProcessingExceptionType, ReviewStatus, RobotId. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
           },
           "Select": {
             "type": "string",
@@ -33,7 +33,7 @@
           "OrderBy": {
             "type": "string",
             "title": "Order by",
-            "description": "OData $orderby, for example \"Id desc\". Sortable fields: Id, Status, Priority, CreationTime, StartProcessing, EndProcessing."
+            "description": "OData $orderby, for example \"Id desc\". Sortable fields: Id, Status, Priority, StartProcessing, EndProcessing."
           },
           "Top": {
             "type": "integer",

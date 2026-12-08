@@ -9,7 +9,10 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
     query: {
       "$select": "Key,State,CreationTime,StartTime,StartingScheduleId,ReleaseName",
       "$filter": "StartingScheduleId ne null and CreationTime ge " + config.from + " and CreationTime le " + config.to,
-      "$orderby": "CreationTime asc",
+      // Newest first: when the scan stops at a ceiling, the jobs left unread are the oldest in
+      // the window, so each trigger's last run is still its real last run. Id breaks ties, so
+      // jobs created in the same instant are not skipped or read twice across pages.
+      "$orderby": "CreationTime desc,Id desc",
       "$top": String(config.pageSize ?? 200),
       "$skip": String(state.paging?.jobSkip ?? 0),
       "$count": "true"

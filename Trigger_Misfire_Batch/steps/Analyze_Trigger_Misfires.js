@@ -12,6 +12,11 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
   const multiplier = config.cadenceMultiplier ?? 2;
   const schedules = state.schedules ?? [];
   const runsBySchedule = state.runsBySchedule ?? {};
+  // The job history is read newest first. When the read stopped before the start of the
+  // window, the history is known only from jobsCoveredFrom on: a trigger with no run in that
+  // part may still have run earlier, so "no run in the window" is not claimed.
+  const jobsComplete = state.phases?.jobsComplete === true;
+  const jobsCoveredFrom = jobsComplete ? config.from : String(state.oldestScanned || config.to || "");
 
   // The cron here is Quartz (seven fields, with '?'), which no standard parser
   // reads correctly. Two anchors avoid needing one: Orchestrator's own
@@ -46,7 +51,7 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
     const nextMs = schedule.nextOccurrence ? Date.parse(schedule.nextOccurrence) : 0;
     if (nextMs && nextMs < nowMs - graceMs) reasons.push("next_occurrence_overdue");
     if (!runs.length) {
-      reasons.push("no_run_in_window");
+      if (jobsComplete) reasons.push("no_run_in_window");
     } else if (cadenceMs && nowMs - lastRunMs > multiplier * cadenceMs) {
       reasons.push("missed_expected_run");
     }
@@ -92,6 +97,7 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
   const partialReasons = [];
   if (state.ceiling) partialReasons.push(state.ceiling);
   if (errors.length) partialReasons.push("scan_errors");
+  if (!jobsComplete && partialReasons.indexOf("job_history_partial") === -1) partialReasons.push("job_history_partial");
 
   return defang({
     Succeeded: errors.length === 0,
@@ -106,11 +112,14 @@ const state = untyped($context.outputs?.["Trigger_State"] ?? $context.outputs?.[
     },
     Misfires: misfires.slice(0, config.maxRows ?? 50),
     Coverage: {
-      complete: !ceilingHit && errors.length === 0 && (state.foldersSwept ?? 0) === (state.folders ?? []).length,
+      complete: !ceilingHit && errors.length === 0 && jobsComplete && (state.foldersSwept ?? 0) === (state.folders ?? []).length,
       partialReasons,
       foldersDiscovered: (state.folders ?? []).length,
       foldersSwept: state.foldersSwept ?? 0,
       jobPagesFetched: state.paging?.jobPages ?? 0,
+      jobHistoryComplete: jobsComplete,
+      jobsCoveredFrom,
+      jobsCoveredTo: config.to,
       rateLimitRetries: state.paging?.retries ?? 0,
       rowsTruncated: Math.max(0, misfires.length - (config.maxRows ?? 50)),
       errors: errors.slice(0, 10)

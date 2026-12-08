@@ -153,6 +153,21 @@ const rows = [
   { tool: "Get_Queues", input: { FolderId: 3, Filter: "Status eq 'x'" }, ok: false, code: "INVALID_FILTER_FIELD", expect: { hintHas: "no status field" } },
 
   // page size
+  // Orchestrator answers 400 to these on /odata/QueueItems, so they are refused before the call.
+  { tool: "Get_Queue_Items", input: { FolderId: 3, Filter: "CreationTime ge 2026-09-01T00:00:00Z" }, ok: false, code: "INVALID_FILTER_FIELD", expect: { hintHas: "cannot be filtered" } },
+  { tool: "Get_Queue_Items", input: { FolderId: 3, Filter: "StartProcessing ge 2026-09-01T00:00:00Z" }, ok: false, code: "INVALID_FILTER_FIELD" },
+  { tool: "Get_Queue_Items", input: { FolderId: 3, Filter: "RetryNumber ge 1" }, ok: false, code: "INVALID_FILTER_FIELD" },
+  { tool: "Get_Queue_Items", input: { FolderId: 3, OrderBy: "CreationTime desc" }, ok: false, code: "INVALID_ORDERBY_FIELD", expect: { hintHas: "cannot be sorted" } },
+  { tool: "Get_Queue_Items", input: { FolderId: 3, Filter: "QueueDefinitionId eq 34192 and Status eq 'New'", OrderBy: "Id desc" }, ok: true, expect: { queryHas: { $orderby: "Id desc" } } },
+  { tool: "Get_Queue_Items", input: { FolderId: 3, Select: "Id,CreationTime,StartProcessing,RetryNumber" }, ok: true },
+  { tool: "Get_Folders", input: { Filter: "IsPersonal eq true" }, ok: false, code: "INVALID_FILTER_FIELD", expect: { hintHas: "FolderType" } },
+  { tool: "Get_Folders", input: { Select: "Id,IsPersonal" }, ok: false, code: "INVALID_SELECT_FIELD" },
+  { tool: "Get_Folders", input: { Filter: "FolderType eq 'Personal'" }, ok: true },
+  { tool: "Get_Processes", input: { FolderId: 3, Filter: "IsLatestVersion eq true" }, ok: false, code: "INVALID_FILTER_FIELD" },
+  { tool: "Get_Processes", input: { FolderId: 3, Select: "Id,ProcessVersion,IsLatestVersion" }, ok: true },
+  { tool: "Get_Packages", input: { Filter: "IsActive eq true" }, ok: false, code: "INVALID_FILTER_FIELD" },
+  { tool: "Get_Packages", input: { OrderBy: "Title" }, ok: false, code: "INVALID_ORDERBY_FIELD" },
+  { tool: "Get_Packages", input: { Filter: "Title eq 'InvoiceRun'", OrderBy: "Published desc" }, ok: true },
   { tool: "Get_Queue_Items", input: { FolderId: 3, Top: 101 }, ok: false, code: "INVALID_TOP" },
   { tool: "Get_Queue_Items", input: { FolderId: 3, Top: 100 }, ok: true, expect: { queryHas: { $top: "100" } } },
   { tool: "Get_Jobs", input: { Top: 1000 }, ok: true },
