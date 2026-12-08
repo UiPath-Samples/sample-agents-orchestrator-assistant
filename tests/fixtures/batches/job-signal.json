@@ -1,0 +1,16 @@
+{
+  "To": "2026-12-01T00:00:00Z",
+  "empty": {
+    "/odata/Jobs": { "all": { "value": [] } }
+  },
+  "faults": {
+    "/odata/Jobs": { "all": { "value": [
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c6a01", "State": "Faulted", "CreationTime": "2026-11-28T08:00:00Z", "StartTime": "2026-11-28T08:00:05Z", "EndTime": "2026-11-28T08:01:00Z", "ReleaseName": "InvoiceRun", "ReleaseVersionId": 31, "HostMachineName": "ROBOT-A", "Info": "Timeout after 30 seconds", "OrganizationUnitId": 101, "OrganizationUnitFullyQualifiedName": "Finance", "SourceType": "Schedule", "ProcessType": "Process" },
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c6a02", "State": "Faulted", "CreationTime": "2026-11-29T08:00:00Z", "StartTime": "2026-11-29T08:00:05Z", "EndTime": "2026-11-29T08:01:00Z", "ReleaseName": "InvoiceRun", "ReleaseVersionId": 31, "HostMachineName": "ROBOT-A", "Info": "Timeout after 45 seconds", "OrganizationUnitId": 101, "OrganizationUnitFullyQualifiedName": "Finance", "SourceType": "Schedule", "ProcessType": "Process" },
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c6a03", "State": "Successful", "CreationTime": "2026-11-29T09:00:00Z", "StartTime": "2026-11-29T09:00:05Z", "EndTime": "2026-11-29T09:04:00Z", "ReleaseName": "InvoiceRun", "ReleaseVersionId": 31, "HostMachineName": "ROBOT-A", "Info": "Job completed", "OrganizationUnitId": 101, "OrganizationUnitFullyQualifiedName": "Finance", "SourceType": "Schedule", "ProcessType": "Process" }
+    ] } }
+  },
+  "forbidden": {
+    "/odata/Jobs": { "all": { "status": 403, "statusText": "Forbidden", "body": { "message": "You are not authorized.", "errorCode": 0 } } }
+  }
+}

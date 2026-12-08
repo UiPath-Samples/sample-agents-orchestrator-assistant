@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Machines",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "fb309bc9-e5f1-451e-9ae8-90cf74c9a527",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Machines"
+    },
+    "locks": [],
+    "key": "a016d74b-29c2-415e-850e-360048052386",
+    "files": []
+  }
+}

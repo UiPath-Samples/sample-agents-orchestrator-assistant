@@ -1,0 +1,35 @@
+{
+  "To": "2026-12-01T00:00:00Z",
+  "emptyTenant": {
+    "/odata/Folders": { "all": { "value": [] } },
+    "/odata/Jobs": { "all": { "value": [] } }
+  },
+  "oneFolder": {
+    "/odata/Folders": { "all": { "value": [
+      { "Id": 101, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d01", "FullyQualifiedName": "Finance" }
+    ] } },
+    "/odata/ProcessSchedules": { "byFolder": { "101": { "value": [
+      { "Id": 501, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d51", "Name": "Daily invoice run", "Enabled": true, "ReleaseName": "InvoiceRun", "StartProcessCron": "0 0 0 1/1 * ? *", "StartProcessCronSummary": "Every day at 00:00", "StartProcessNextOccurrence": "2026-11-29T00:00:00Z", "TimeZoneId": "UTC", "StopProcessDate": null, "ConsecutiveJobFailuresThreshold": 0, "QueueDefinitionName": null }
+    ] } } },
+    "/odata/Jobs": { "all": { "value": [
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e01", "State": "Successful", "CreationTime": "2026-11-24T00:00:00Z", "StartTime": "2026-11-24T00:00:00Z", "StartingScheduleId": 501, "ReleaseName": "InvoiceRun" },
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e02", "State": "Successful", "CreationTime": "2026-11-25T00:00:00Z", "StartTime": "2026-11-25T00:00:00Z", "StartingScheduleId": 501, "ReleaseName": "InvoiceRun" },
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e03", "State": "Successful", "CreationTime": "2026-11-26T00:00:00Z", "StartTime": "2026-11-26T00:00:00Z", "StartingScheduleId": 501, "ReleaseName": "InvoiceRun" },
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e04", "State": "Successful", "CreationTime": "2026-11-27T00:00:00Z", "StartTime": "2026-11-27T00:00:00Z", "StartingScheduleId": 501, "ReleaseName": "InvoiceRun" },
+      { "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e05", "State": "Successful", "CreationTime": "2026-11-28T00:00:00Z", "StartTime": "2026-11-28T00:00:00Z", "StartingScheduleId": 501, "ReleaseName": "InvoiceRun" }
+    ] } }
+  },
+  "oneFolderForbidden": {
+    "/odata/Folders": { "all": { "value": [
+      { "Id": 101, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d01", "FullyQualifiedName": "Finance" },
+      { "Id": 102, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d02", "FullyQualifiedName": "HR" }
+    ] } },
+    "/odata/ProcessSchedules": { "byFolder": {
+      "101": { "status": 403, "statusText": "Forbidden", "body": { "message": "You are not authorized to access this folder.", "errorCode": 0 } },
+      "102": { "value": [
+        { "Id": 502, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d52", "Name": "Payroll export", "Enabled": true, "ReleaseName": "PayrollExport", "StartProcessCron": "0 0 6 1/1 * ? *", "StartProcessCronSummary": "Every day at 06:00", "StartProcessNextOccurrence": "2026-11-28T06:00:00Z", "TimeZoneId": "UTC", "ConsecutiveJobFailuresThreshold": 0 }
+      ] }
+    } },
+    "/odata/Jobs": { "all": { "value": [] } }
+  }
+}

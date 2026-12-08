@@ -1,0 +1,5 @@
+{
+  "Name": "Get_Sessions",
+  "ProjectType": "Api",
+  "MainFile": "Workflow.json"
+}

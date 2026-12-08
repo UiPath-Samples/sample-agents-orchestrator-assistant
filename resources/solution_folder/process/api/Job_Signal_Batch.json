@@ -1,0 +1,64 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Job_Signal_Batch",
+    "kind": "process",
+    "type": "api",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "a4adda43-a52b-4094-b82a-5682f855c8a5",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Job_Signal_Batch"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "Connection",
+        "bindingKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Orchestrator Jobs page",
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true",
+          "connector": "uipath-uipath-orchestrator",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-orchestrator",
+        "resourceKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "resourceName": "UiPath Orchestrator",
+        "folderKey": "266a0d11-5995-5740-50a6-d54ca13f62c8"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Api",
+      "name": "Job_Signal_Batch",
+      "package": {
+        "key": "f6ccbcc1-ad45-4657-9fa5-4811e908f803"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"content/Workflow.json\",\n      \"uniqueId\": \"2a330cb2-33e4-57ac-80a9-b7174131dda4\",\n      \"input\": {\n        \"type\": \"object\",\n        \"title\": \"Inputs\",\n        \"properties\": {\n          \"LookbackDays\": {\n            \"type\": \"integer\",\n            \"title\": \"Lookback days\",\n            \"description\": \"Size of the job window ending at To, in days. Defaults to 7, maximum 365. Pages are read oldest first; if the scan stops early, Coverage.coveredTo says how far it got.\",\n            \"default\": 7\n          },\n          \"To\": {\n            \"type\": \"string\",\n            \"title\": \"Window end\",\n            \"description\": \"Optional ISO-8601 UTC end of the window, for example 2026-08-25T00:00:00Z. Defaults to now.\"\n          },\n          \"PageSize\": {\n            \"type\": \"integer\",\n            \"title\": \"Page size\",\n            \"description\": \"Jobs requested per page. Defaults to 200.\",\n            \"default\": 200\n          },\n          \"MaxPages\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum pages\",\n            \"description\": \"Page ceiling. Defaults to 100 (20,000 jobs at the default page size).\",\n            \"default\": 100\n          },\n          \"MaxJobs\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum jobs\",\n            \"description\": \"Job ceiling. Defaults to 20000.\",\n            \"default\": 20000\n          },\n          \"MaxRuntimeSeconds\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum runtime\",\n            \"description\": \"Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.\",\n            \"default\": 300\n          },\n          \"MinHostSample\": {\n            \"type\": \"integer\",\n            \"title\": \"Minimum host sample\",\n            \"description\": \"Jobs a host/process pair needs before its failure rate is compared. Defaults to 5.\",\n            \"default\": 5\n          },\n          \"HostExcessThreshold\": {\n            \"type\": \"number\",\n            \"title\": \"Host excess threshold\",\n            \"description\": \"How far a host's failure rate must exceed the process baseline to be flagged. Defaults to 0.15.\",\n            \"default\": 0.15\n          },\n          \"RerunWindow\": {\n            \"type\": \"integer\",\n            \"title\": \"Rerun window\",\n            \"description\": \"Subsequent runs of the same release and version searched for a later success. Defaults to 3.\",\n            \"default\": 3\n          },\n          \"MaxSignatures\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum signatures\",\n            \"description\": \"Fault signatures returned. Defaults to 25.\",\n            \"default\": 25\n          },\n          \"MaxRows\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum rows\",\n            \"description\": \"Rows returned per ranked table. Defaults to 25.\",\n            \"default\": 25\n          }\n        },\n        \"required\": [],\n        \"additionalProperties\": false\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"title\": \"Outputs\",\n        \"properties\": {\n          \"Succeeded\": {\n            \"type\": \"boolean\",\n            \"description\": \"True when every requested page was collected without error.\"\n          },\n          \"Window\": {\n            \"type\": \"object\",\n            \"description\": \"The job window requested. If the scan stopped early, Coverage.coveredTo is the newest job time actually read.\",\n            \"additionalProperties\": true\n          },\n          \"Totals\": {\n            \"type\": \"object\",\n            \"description\": \"Jobs scanned, state breakdown, and distinct signature and host counts.\",\n            \"additionalProperties\": true\n          },\n          \"Signatures\": {\n            \"type\": \"array\",\n            \"description\": \"Fault signatures ranked by frequency, each with breadth, HTTP status and URL-host facets, and one sanitized example (markup removed, URLs masked).\",\n            \"items\": {\n              \"type\": \"object\",\n              \"additionalProperties\": true\n            }\n          },\n          \"HostVariance\": {\n            \"type\": \"array\",\n            \"description\": \"Host and process pairs whose failure rate exceeds the process baseline beyond the threshold.\",\n            \"items\": {\n              \"type\": \"object\",\n              \"additionalProperties\": true\n            }\n          },\n          \"RerunSensitivity\": {\n            \"type\": \"object\",\n            \"description\": \"Share of faulted runs followed by a success of the same release and version. Retry sensitivity, not root cause.\",\n            \"additionalProperties\": true\n          },\n          \"FalseGreen\": {\n            \"type\": \"array\",\n            \"description\": \"Successful parent jobs standing over at least one faulted child.\",\n            \"items\": {\n              \"type\": \"object\",\n              \"additionalProperties\": true\n            }\n          },\n          \"Coverage\": {\n            \"type\": \"object\",\n            \"description\": \"Completeness, ceilings, page errors, rate-limit retries, coveredFrom and coveredTo (the part of the window actually scanned), unresolved parents, and excluded host samples.\",\n            \"additionalProperties\": true\n          },\n          \"Error\": {\n            \"type\": \"object\",\n            \"description\": \"Structured error when the collection could not run.\",\n            \"additionalProperties\": true\n          }\n        }\n      },\n      \"type\": \"Api\"\n    }\n  ]\n}",
+      "entryPointName": "content/Workflow.json",
+      "entryPointUniqueId": "2a330cb2-33e4-57ac-80a9-b7174131dda4"
+    },
+    "locks": [],
+    "key": "86c4d000-363f-492c-80a4-bec628e6a6b9",
+    "files": []
+  }
+}

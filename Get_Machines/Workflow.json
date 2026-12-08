@@ -1,0 +1,325 @@
+{
+  "document": {
+    "dsl": "1.0.0",
+    "name": "Workflow",
+    "version": "0.0.1",
+    "namespace": "default",
+    "metadata": {
+      "variables": []
+    }
+  },
+  "input": {
+    "schema": {
+      "format": "json",
+      "document": {
+        "type": "object",
+        "title": "Inputs",
+        "properties": {
+          "FolderId": {
+            "type": "integer",
+            "title": "Folder Id",
+            "description": "Optional; without it the list covers every folder the connection can see. The numeric Id of the folder to read, from Get_Folders. Sent as the X-UIPATH-OrganizationUnitId header."
+          },
+          "Id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Reads one record by its key instead of a list (a positive whole number). Cannot be combined with Filter, OrderBy, Top or Skip."
+          },
+          "Filter": {
+            "type": "string",
+            "title": "Filter",
+            "description": "OData $filter expression. Filterable fields: Id, Key, Name, Type, Scope, TargetFramework, AutomationType, UnattendedSlots, NonProductionSlots. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
+          },
+          "Select": {
+            "type": "string",
+            "title": "Select",
+            "description": "Comma-separated fields to return. Default: Id, Name, Type, Scope, TargetFramework, UnattendedSlots, NonProductionSlots. All fields: Id, Key, Name, Description, Type, Scope, TargetFramework, AutomationType, UnattendedSlots, NonProductionSlots, TestAutomationSlots, HeadlessSlots, HostingSlots, AutomationCloudSlots, AgentSlots, FunctionSlots, ServerlessLicensingModel, ExecutionOptions, EndpointDetectionStatus."
+          },
+          "OrderBy": {
+            "type": "string",
+            "title": "Order by",
+            "description": "OData $orderby, for example \"Id desc\". Sortable fields: Id, Name, Type."
+          },
+          "Top": {
+            "type": "integer",
+            "title": "Top",
+            "description": "Page size, 1 to 1000. Default 50."
+          },
+          "Skip": {
+            "type": "integer",
+            "title": "Skip",
+            "description": "Rows to skip; pass NextSkip from the previous result to read the next page. Default 0."
+          }
+        },
+        "required": []
+      }
+    }
+  },
+  "output": {
+    "schema": {
+      "format": "json",
+      "document": {
+        "type": "object",
+        "title": "Outputs",
+        "properties": {
+          "Ok": {
+            "type": "boolean",
+            "description": "True when the read succeeded; false when Error says why it did not."
+          },
+          "Items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "The rows read (one row for an Id read), with the selected fields only. Keys whose names look like secrets are removed at any depth."
+          },
+          "Count": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Total rows matching the request across all pages, as Orchestrator counts them; null when unknown."
+          },
+          "NextSkip": {
+            "type": "integer",
+            "nullable": true,
+            "description": "The Skip value for the next page; null when there are no more rows."
+          },
+          "Truncated": {
+            "type": "boolean",
+            "description": "True when rows were left out to keep the output under the size limit; continue with NextSkip."
+          },
+          "Error": {
+            "type": "object",
+            "nullable": true,
+            "description": "Null on success. Otherwise Code, Message and Hint. Codes: UNKNOWN_INPUT, INVALID_FOLDER, MISSING_FOLDER, INVALID_SELECT_FIELD, INVALID_ID, MISSING_INPUT, INVALID_FILTER_FIELD, INVALID_FILTER_LITERAL, INVALID_FILTER_ENUM, INVALID_ORDERBY_FIELD, INVALID_TOP, INVALID_SKIP, UPSTREAM_<status>, UPSTREAM_ERROR, UPSTREAM_UNEXPECTED, ROW_TOO_LARGE, INTERNAL_ERROR. UPSTREAM_<status> carries Orchestrator's HTTP status, for example UPSTREAM_403, with Orchestrator's own message.",
+            "properties": {
+              "Code": {
+                "type": "string",
+                "description": "The error code."
+              },
+              "Message": {
+                "type": "string",
+                "description": "What went wrong."
+              },
+              "Hint": {
+                "type": "string",
+                "description": "What to do next."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "do": [
+    {
+      "Sequence_1": {
+        "do": [
+          {
+            "WorkflowStart": {
+              "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+              "output": {
+                "as": "${$input}"
+              },
+              "export": {
+                "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+              },
+              "metadata": {
+                "activityType": "Assign",
+                "displayName": "Workflow start",
+                "fullName": "Assign",
+                "isTransparent": true
+              }
+            }
+          },
+          {
+            "Validate": {
+              "run": {
+                "script": {
+                  "code": "const SPEC = {\"name\":\"Get_Machines\",\"description\":\"Lists machines and machine templates: type, scope, target framework and runtime slots. FolderId is optional: the list is tenant-wide with or without it. Machines carry no online status; use Get_Sessions for that. Licence and connection secrets are never returned. Page size defaults to 50, maximum 1000.\",\"endpoint\":\"/odata/Machines\",\"folder\":\"optional\",\"keyType\":\"int\",\"fields\":[\"Id\",\"Key\",\"Name\",\"Description\",\"Type\",\"Scope\",\"TargetFramework\",\"AutomationType\",\"UnattendedSlots\",\"NonProductionSlots\",\"TestAutomationSlots\",\"HeadlessSlots\",\"HostingSlots\",\"AutomationCloudSlots\",\"AgentSlots\",\"FunctionSlots\",\"ServerlessLicensingModel\",\"ExecutionOptions\",\"EndpointDetectionStatus\"],\"filterable\":[\"Id\",\"Key\",\"Name\",\"Type\",\"Scope\",\"TargetFramework\",\"AutomationType\",\"UnattendedSlots\",\"NonProductionSlots\"],\"sortable\":[\"Id\",\"Name\",\"Type\"],\"defaultSelect\":[\"Id\",\"Name\",\"Type\",\"Scope\",\"TargetFramework\",\"UnattendedSlots\",\"NonProductionSlots\"],\"optIn\":[],\"jsonStringFields\":[],\"enums\":{\"Type\":[\"Standard\",\"Template\"],\"Scope\":[\"Default\",\"Shared\",\"PersonalWorkspace\",\"Cloud\",\"Serverless\",\"AutomationCloudRobot\",\"ElasticRobot\",\"ProcessOrchestration\",\"AgentService\"],\"ExecutionOptions\":[\"None\",\"AgentsOnUnattended\"],\"EndpointDetectionStatus\":[\"NotAvailable\",\"Mixed\",\"Enabled\"],\"AutomationType\":[\"Any\",\"Foreground\",\"Background\"],\"TargetFramework\":[\"Any\",\"Windows\",\"Portable\"],\"ServerlessLicensingModel\":[\"RobotUnits\",\"LicenseSlots\",\"Hybrid\"]},\"hints\":{\"Status\":\"(no status field; use /odata/Sessions State)\",\"LicenseType\":\"(not a field)\",\"IsUnresponsive\":\"(Sessions field, not Machines)\",\"RobotSlots\":\"UnattendedSlots\"},\"topMax\":1000};\nconst META = {\"topDefault\":50,\"unsupportedOptions\":[\"$apply\",\"$search\",\"$format\",\"$compute\",\"$expand\",\"$count\"]};\n\nconst FOLDER_HEADER = \"X-UIPATH-OrganizationUnitId\";\nconst COMMON_INPUTS = [\"FolderId\", \"Id\", \"Filter\", \"Select\", \"OrderBy\", \"Top\", \"Skip\"];\nconst REQUIRED = SPEC.requiredInputs || [];\nconst REQUIRED_NAMES = REQUIRED.map(function (r) { return r.name; });\nconst ACCEPTED = COMMON_INPUTS.concat(REQUIRED_NAMES);\nconst FIELDS = SPEC.fields;\nconst FILTERABLE = SPEC.filterable;\nconst SORTABLE = SPEC.sortable;\nconst ENUMS = SPEC.enums || {};\nconst HINTS = SPEC.hints || {};\nconst MAX_TEXT = 4000;\nconst GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;\nconst CONTROL = /[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]/;\nconst OPERATORS = [\"and\", \"or\", \"not\", \"eq\", \"ne\", \"gt\", \"ge\", \"lt\", \"le\", \"add\", \"sub\", \"mul\", \"div\", \"mod\",\n  \"true\", \"false\", \"null\"];\nconst FUNCTIONS = [\"contains\", \"startswith\", \"endswith\", \"tolower\", \"toupper\", \"trim\", \"length\", \"indexof\",\n  \"substring\", \"concat\", \"year\", \"month\", \"day\", \"hour\", \"minute\", \"second\", \"date\", \"time\", \"now\", \"round\",\n  \"floor\", \"ceiling\"];\n\nconst own = function (obj, key) {\n  return obj !== null && typeof obj === \"object\" && Object.keys(obj).indexOf(key) !== -1;\n};\nconst has = function (list, value) { return list.indexOf(value) !== -1; };\nconst absent = function (v) {\n  return v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\n};\nconst fail = function (code, message, hint) {\n  return { ready: false, error: { code: code, message: message, hint: hint || \"\" }, endpoint: \"\", headers: {}, query: {} };\n};\n// Whole numbers arrive as JSON numbers or as plain digit strings; nothing else counts.\nconst toInt = function (v) {\n  if (typeof v === \"number\") return Number.isSafeInteger(v) ? v : NaN;\n  if (typeof v === \"string\" && /^\\s*-?\\d{1,15}\\s*$/.test(v)) return Number(v.trim());\n  return NaN;\n};\nconst findCase = function (list, name) {\n  const lower = name.toLowerCase();\n  return list.find(function (f) { return f.toLowerCase() === lower; });\n};\n// One line of advice for a field name the agent used that is not on `allowed`.\n// A hint that names one of this tool's fields is a suggestion; any other hint is prose.\nconst fieldNote = function (name, allowed, verb) {\n  if (own(HINTS, name)) {\n    const h = String(HINTS[name]);\n    if (!has(FIELDS, h)) return name + \": \" + h;\n    return has(allowed, h) ? name + \": use \" + h : name + \": the field is \" + h + \", which cannot be \" + verb;\n  }\n  const ci = findCase(allowed, name);\n  if (ci) return name + \": use \" + ci + \" (field names are case-sensitive)\";\n  if (has(FIELDS, name)) return name + \": cannot be \" + verb + \" on \" + SPEC.name;\n  return \"\";\n};\nconst fieldHint = function (names, allowed, verb, label) {\n  const notes = names.map(function (n) { return fieldNote(n, allowed, verb); }).filter(Boolean);\n  return (notes.length ? notes.join(\"; \") + \". \" : \"\") + label + \": \" + allowed.join(\", \") + \".\";\n};\n\nlet input = {};\nif ($workflow && typeof $workflow === \"object\" && $workflow.input !== undefined && $workflow.input !== null) {\n  input = $workflow.input;\n} else if ($input !== undefined && $input !== null) {\n  input = $input;\n}\nif (typeof input !== \"object\" || Array.isArray(input)) {\n  return fail(\"UNKNOWN_INPUT\", \"Input must be an object of named inputs.\", \"Accepted inputs: \" + ACCEPTED.join(\", \") + \".\");\n}\nconst get = function (key) { return own(input, key) ? input[key] : undefined; };\n\n// ---- inputs: only the accepted names, exactly as spelled ----\nconst keys = Object.keys(input);\nfor (let k = 0; k < keys.length; k++) {\n  const key = keys[k];\n  if (has(ACCEPTED, key) || absent(input[key])) continue;\n  const bare = key.replace(/^\\$/, \"\").toLowerCase();\n  const near = ACCEPTED.find(function (a) { return a.toLowerCase() === bare; });\n  const unsupported = (META.unsupportedOptions || []).indexOf(\"$\" + bare) !== -1;\n  let hint = \"Accepted inputs: \" + ACCEPTED.join(\", \") + \".\";\n  if (near) hint = \"Use \" + near + \" (input names are case-sensitive). \" + hint;\n  else if (unsupported) hint = \"$\" + bare + \" is not supported: \" + SPEC.name + \" returns only its own fields and always counts rows itself. \" + hint;\n  return fail(\"UNKNOWN_INPUT\", key + \" is not an input of \" + SPEC.name + \".\", hint);\n}\n\n// ---- folder ----\nconst headers = {};\nconst folderRaw = get(\"FolderId\");\nif (SPEC.folder === \"tenant\") {\n  if (!absent(folderRaw)) {\n    return fail(\"INVALID_FOLDER\", SPEC.name + \" is tenant-wide and takes no FolderId.\",\n      \"Drop FolderId.\" + (has(FILTERABLE, \"ParentId\") ? \" To list the folders inside one folder, use Filter \\\"ParentId eq <folder Id>\\\".\" : \"\"));\n  }\n} else if (absent(folderRaw)) {\n  if (SPEC.folder === \"required\") {\n    return fail(\"MISSING_FOLDER\", SPEC.name + \" reads one folder and needs FolderId.\",\n      \"Pass the folder's numeric Id, read from Get_Folders.\");\n  }\n} else {\n  const folderId = toInt(folderRaw);\n  if (!(folderId >= 1)) {\n    return fail(\"INVALID_FOLDER\", \"FolderId must be a folder's numeric Id (a positive whole number).\",\n      \"Read folder Ids with Get_Folders; folder names, paths and keys are not accepted.\");\n  }\n  headers[FOLDER_HEADER] = String(folderId);\n}\n\n// ---- Select ----\nlet select = SPEC.defaultSelect.slice();\nconst selectRaw = get(\"Select\");\nif (!absent(selectRaw)) {\n  if (typeof selectRaw !== \"string\" || selectRaw.length > MAX_TEXT) {\n    return fail(\"INVALID_SELECT_FIELD\", \"Select must be a comma-separated list of field names.\",\n      \"Fields: \" + FIELDS.join(\", \") + \".\");\n  }\n  const chosen = [];\n  const bad = [];\n  const items = selectRaw.split(\",\");\n  for (let s = 0; s < items.length; s++) {\n    const name = items[s].trim();\n    if (!name) continue;\n    if (!has(FIELDS, name)) { if (!has(bad, name)) bad.push(name); } else if (!has(chosen, name)) chosen.push(name);\n  }\n  if (bad.length) {\n    return fail(\"INVALID_SELECT_FIELD\", \"Select names fields that \" + SPEC.name + \" does not return: \" + bad.join(\", \") + \".\",\n      fieldHint(bad, FIELDS, \"selected\", \"Fields\"));\n  }\n  if (chosen.length) select = chosen;\n}\n// The shape step keeps an asset's value fields only when ValueType says the asset is\n// Text, Integer or Bool, so a Select that names a value field also reads ValueType.\nconst ASSET_VALUE_FIELDS = SPEC.endpoint === \"/odata/Assets\"\n  ? [\"StringValue\", \"Value\", \"JsonValue\", \"IntValue\", \"BoolValue\"] : [];\nif (!has(select, \"ValueType\") && select.some(function (f) { return has(ASSET_VALUE_FIELDS, f); })) select.push(\"ValueType\");\n\n// ---- key read: one record, no list options ----\nconst idRaw = get(\"Id\");\nif (!absent(idRaw)) {\n  // A tool with required inputs only lists records scoped by them; it has no key read.\n  if (REQUIRED_NAMES.length) {\n    return fail(\"UNKNOWN_INPUT\", SPEC.name + \" lists records for a \" + REQUIRED_NAMES.join(\" and \") + \"; Id is not supported.\",\n      \"Drop Id and pass \" + REQUIRED_NAMES.join(\", \") + \"; narrow the list with Filter.\");\n  }\n  const listOnly = [\"Filter\", \"OrderBy\", \"Top\", \"Skip\"].concat(REQUIRED_NAMES);\n  for (let l = 0; l < listOnly.length; l++) {\n    if (!absent(get(listOnly[l]))) {\n      return fail(\"UNKNOWN_INPUT\", listOnly[l] + \" cannot be combined with Id.\",\n        \"Id reads one record; drop \" + listOnly[l] + \", or drop Id to list records.\");\n    }\n  }\n  let key = \"\";\n  if (SPEC.keyType === \"int\") {\n    const n = toInt(idRaw);\n    if (n >= 1) key = String(n);\n  } else if (SPEC.keyType === \"guid\") {\n    if (typeof idRaw === \"string\" && GUID.test(idRaw.trim())) key = idRaw.trim();\n  } else if (SPEC.keyType === \"string\") {\n    const text = typeof idRaw === \"string\" ? idRaw.trim() : \"\";\n    if (text.length >= 1 && text.length <= 256 && !/['()\\/\\\\?#%&\"\\s]/.test(text) && !CONTROL.test(text)) {\n      key = \"'\" + text + \"'\";\n    }\n  }\n  if (!key) {\n    const want = SPEC.keyType === \"int\" ? \"a positive whole number\"\n      : SPEC.keyType === \"guid\" ? \"a GUID\" : \"a non-empty identifier without quotes, brackets, slashes or spaces\";\n    return fail(\"INVALID_ID\", \"Id for \" + SPEC.name + \" must be \" + want + \".\",\n      SPEC.keyType === \"int\" && has(FILTERABLE, \"Key\")\n        ? \"Use the numeric Id field; to find a record by its Key GUID, use Filter \\\"Key eq <guid>\\\".\"\n        : \"Read the record's Id from a list call to \" + SPEC.name + \" first.\");\n  }\n  return { ready: true, endpoint: SPEC.endpoint + \"(\" + key + \")\", headers: headers, query: { $select: select.join(\",\") } };\n}\n\n// ---- required inputs become a fixed filter clause ----\nconst clauses = [];\nfor (let r = 0; r < REQUIRED.length; r++) {\n  const req = REQUIRED[r];\n  const value = get(req.name);\n  let literal = null;\n  if (!absent(value)) {\n    if (req.type === \"guid\") {\n      if (typeof value === \"string\" && GUID.test(value.trim())) literal = value.trim();\n    } else if (req.type === \"int\") {\n      const n = toInt(value);\n      if (n >= 0) literal = String(n);\n    } else if (typeof value === \"string\" && value.length <= MAX_TEXT && !CONTROL.test(value) && !/[%&#+]/.test(value)) {\n      literal = \"'\" + value.replace(/'/g, \"''\") + \"'\";\n    }\n  }\n  if (literal === null) {\n    return fail(\"MISSING_INPUT\", SPEC.name + \" needs \" + req.name + \" (\" + req.type + \").\",\n      req.type === \"guid\" ? req.name + \" is a GUID such as 00000000-0000-0000-0000-000000000000, taken from a record's Key.\" : \"Pass \" + req.name + \".\");\n  }\n  clauses.push(req.filter.split(\"{value}\").join(literal));\n}\n\n// ---- Filter ----\nconst filterRaw = get(\"Filter\");\nlet userFilter = \"\";\nif (!absent(filterRaw)) {\n  if (typeof filterRaw !== \"string\") {\n    return fail(\"INVALID_FILTER_FIELD\", \"Filter must be an OData $filter string.\",\n      \"Filterable fields: \" + FILTERABLE.join(\", \") + \".\");\n  }\n  const text = filterRaw.trim();\n  if (text.length > MAX_TEXT || CONTROL.test(text)) {\n    return fail(\"INVALID_FILTER_LITERAL\", \"Filter is longer than \" + MAX_TEXT + \" characters or contains control characters.\", \"\");\n  }\n  // Tokens: 'strings' (with '' escapes), bare GUIDs, timestamps, numbers, names, ( ) and commas.\n  const tokens = [];\n  let i = 0;\n  while (i < text.length) {\n    const c = text.charAt(i);\n    if (c === \" \" || c === \"\\t\" || c === \"\\r\" || c === \"\\n\") { i++; continue; }\n    if (c === \"'\") {\n      let j = i + 1;\n      let value = \"\";\n      let closed = false;\n      while (j < text.length) {\n        if (text.charAt(j) === \"'\") {\n          if (text.charAt(j + 1) === \"'\") { value += \"'\"; j += 2; continue; }\n          closed = true;\n          break;\n        }\n        value += text.charAt(j);\n        j++;\n      }\n      if (!closed) {\n        return fail(\"INVALID_FILTER_LITERAL\", \"Filter has a string that is not closed.\",\n          \"Strings use single quotes; write a quote inside a string as two quotes ('').\");\n      }\n      // The HTTP step does not percent-encode query values (checked live): & splits the\n      // query, + arrives as a space, and % and # change it too, so they are refused here.\n      if (/[%&#+]/.test(value)) {\n        return fail(\"INVALID_FILTER_LITERAL\", \"Filter strings cannot contain %, &, # or +.\",\n          \"Use contains(Field,'text') on a shorter text without those characters.\");\n      }\n      tokens.push({ t: \"str\", v: value });\n      i = j + 1;\n      continue;\n    }\n    if (c === \"(\" || c === \")\" || c === \",\") { tokens.push({ t: c }); i++; continue; }\n    if (c === \"/\") {\n      return fail(\"INVALID_FILTER_FIELD\", \"Filter uses a path with /; \" + SPEC.name + \" filters only on its own fields.\",\n        \"Filterable fields: \" + FILTERABLE.join(\", \") + \".\");\n    }\n    const rest = text.slice(i);\n    const m = rest.match(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![A-Za-z0-9_])/) ||\n      rest.match(/^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,7})?)?(?:Z|[+-]\\d{2}:\\d{2})?)?(?![A-Za-z0-9_:.])/) ||\n      rest.match(/^-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[dDfFmMlL]?(?![A-Za-z0-9_.])/);\n    if (m) { tokens.push({ t: \"lit\" }); i += m[0].length; continue; }\n    const name = rest.match(/^[A-Za-z_][A-Za-z0-9_]*/);\n    if (name) {\n      i += name[0].length;\n      if (text.charAt(i) === \"'\") {\n        const kind = name[0].toLowerCase();\n        return fail(\"INVALID_FILTER_LITERAL\", \"Filter uses a typed literal (\" + name[0] + \"'...').\",\n          kind === \"datetime\" || kind === \"datetimeoffset\"\n            ? \"Write timestamps bare and UTC, for example CreationTime ge 2026-09-01T00:00:00Z.\"\n            : kind === \"guid\" ? \"Write GUIDs bare, for example Key eq 00000000-0000-0000-0000-000000000000.\"\n              : \"Use plain 'strings', numbers, true/false/null, bare GUIDs or bare UTC timestamps.\");\n      }\n      tokens.push({ t: \"id\", v: name[0] });\n      continue;\n    }\n    return fail(\"INVALID_FILTER_LITERAL\", \"Filter has an unexpected character: \" + c,\n      c === \"\\\"\" ? \"Strings use single quotes, for example Name eq 'Invoices'.\"\n        : \"Use field names, comparison operators, functions such as contains(Field,'text'), and plain literals.\");\n  }\n\n  const badFields = [];\n  const badFunctions = [];\n  let depth = 0;\n  for (let k = 0; k < tokens.length; k++) {\n    const tok = tokens[k];\n    if (tok.t === \"(\") depth++;\n    if (tok.t === \")\") depth--;\n    if (depth < 0) break;\n    if (tok.t !== \"id\") continue;\n    const lower = tok.v.toLowerCase();\n    if (lower === \"in\") {\n      return fail(\"INVALID_FILTER_LITERAL\", \"Filter uses the in operator, which Orchestrator does not support.\",\n        \"Use (Field eq 'A' or Field eq 'B').\");\n    }\n    if (has(OPERATORS, lower)) continue;\n    const next = tokens[k + 1];\n    if (next && next.t === \"(\") {\n      if (!has(FUNCTIONS, lower) && !has(badFunctions, tok.v)) badFunctions.push(tok.v);\n      continue;\n    }\n    if (!has(FILTERABLE, tok.v) && !has(badFields, tok.v)) badFields.push(tok.v);\n  }\n  if (badFunctions.length) {\n    return fail(\"INVALID_FILTER_FIELD\", \"Filter calls functions that are not supported: \" + badFunctions.join(\", \") + \".\",\n      \"Supported functions: \" + FUNCTIONS.join(\", \") + \".\");\n  }\n  if (badFields.length) {\n    return fail(\"INVALID_FILTER_FIELD\", \"Filter references fields that cannot be filtered on \" + SPEC.name + \": \" + badFields.join(\", \") + \".\",\n      fieldHint(badFields, FILTERABLE, \"filtered\", \"Filterable fields\"));\n  }\n  if (depth !== 0) {\n    return fail(\"INVALID_FILTER_LITERAL\", \"Filter has unbalanced parentheses.\", \"Close every ( with a matching ).\");\n  }\n\n  // Enum fields compared with eq/ne against a value they can never hold.\n  const badEnums = [];\n  const isEq = function (tok) { return tok && tok.t === \"id\" && (tok.v.toLowerCase() === \"eq\" || tok.v.toLowerCase() === \"ne\"); };\n  for (let k = 0; k + 2 < tokens.length; k++) {\n    let field = null;\n    let value = null;\n    if (tokens[k].t === \"id\" && own(ENUMS, tokens[k].v) && isEq(tokens[k + 1]) && tokens[k + 2].t === \"str\") {\n      field = tokens[k].v; value = tokens[k + 2].v;\n    } else if (tokens[k].t === \"str\" && isEq(tokens[k + 1]) && tokens[k + 2].t === \"id\" && own(ENUMS, tokens[k + 2].v)) {\n      field = tokens[k + 2].v; value = tokens[k].v;\n    }\n    if (field === null || has(ENUMS[field], value)) continue;\n    const ci = findCase(ENUMS[field], value);\n    badEnums.push(ci\n      ? field + \" '\" + value + \"': use '\" + ci + \"' (values are case-sensitive)\"\n      : field + \" '\" + value + \"': valid values are \" + ENUMS[field].join(\", \"));\n  }\n  if (badEnums.length) {\n    return fail(\"INVALID_FILTER_ENUM\", \"Filter compares a field with a value it can never hold.\", badEnums.join(\"; \") + \".\");\n  }\n  userFilter = text;\n}\n\n// ---- OrderBy ----\nlet orderBy = \"\";\nconst orderRaw = get(\"OrderBy\");\nif (!absent(orderRaw)) {\n  if (typeof orderRaw !== \"string\" || orderRaw.length > MAX_TEXT) {\n    return fail(\"INVALID_ORDERBY_FIELD\", \"OrderBy must be a string such as \\\"Field desc\\\".\",\n      \"Sortable fields: \" + SORTABLE.join(\", \") + \".\");\n  }\n  const parts = [];\n  const bad = [];\n  const items = orderRaw.split(\",\");\n  for (let o = 0; o < items.length; o++) {\n    const item = items[o].trim();\n    if (!item) continue;\n    const words = item.split(/[ \\t]+/);\n    if (words.length > 2 || (words.length === 2 && !/^(asc|desc)$/i.test(words[1]))) {\n      return fail(\"INVALID_ORDERBY_FIELD\", \"OrderBy item '\" + item + \"' is not 'Field', 'Field asc' or 'Field desc'.\",\n        \"Sortable fields: \" + SORTABLE.join(\", \") + \".\");\n    }\n    if (!has(SORTABLE, words[0])) { if (!has(bad, words[0])) bad.push(words[0]); continue; }\n    parts.push(words[0] + (words.length === 2 ? \" \" + words[1].toLowerCase() : \"\"));\n  }\n  if (bad.length) {\n    return fail(\"INVALID_ORDERBY_FIELD\", \"OrderBy names fields that cannot be sorted on \" + SPEC.name + \": \" + bad.join(\", \") + \".\",\n      fieldHint(bad, SORTABLE, \"sorted\", \"Sortable fields\"));\n  }\n  orderBy = parts.join(\",\");\n}\n\n// ---- Top / Skip ----\nconst topMax = SPEC.topMax;\nlet top = Math.min(META.topDefault, topMax);\nconst topRaw = get(\"Top\");\nif (!absent(topRaw)) {\n  top = toInt(topRaw);\n  if (!(top >= 1 && top <= topMax)) {\n    return fail(\"INVALID_TOP\", \"Top must be a whole number from 1 to \" + topMax + \" for \" + SPEC.name + \".\",\n      \"Ask for at most \" + topMax + \" rows and page with Skip (use NextSkip from the result).\");\n  }\n}\nlet skip = 0;\nconst skipRaw = get(\"Skip\");\nif (!absent(skipRaw)) {\n  skip = toInt(skipRaw);\n  if (!(skip >= 0)) {\n    return fail(\"INVALID_SKIP\", \"Skip must be a whole number, 0 or more.\", \"Use NextSkip from the previous result.\");\n  }\n}\n\nconst query = { $select: select.join(\",\"), $top: String(top), $count: \"true\" };\nconst filterParts = clauses.slice();\nif (userFilter) filterParts.push(userFilter);\nif (filterParts.length === 1) query.$filter = filterParts[0];\nif (filterParts.length > 1) query.$filter = filterParts.map(function (p) { return \"(\" + p + \")\"; }).join(\" and \");\nif (orderBy) query.$orderby = orderBy;\nif (skip > 0) query.$skip = String(skip);\nreturn { ready: true, endpoint: SPEC.endpoint, headers: headers, query: query };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                }
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Validate\": $output } }"
+              },
+              "metadata": {
+                "activityType": "JsInvoke",
+                "displayName": "Validate the request",
+                "fullName": "JsInvoke"
+              }
+            }
+          },
+          {
+            "If_Ready#Wrapper": {
+              "do": [
+                {
+                  "If_Ready": {
+                    "switch": [
+                      {
+                        "case": {
+                          "when": "${Boolean($context.outputs?.Validate?.ready)}",
+                          "then": "If_Ready#Then"
+                        }
+                      },
+                      {
+                        "default": {
+                          "then": "If_Ready#Else"
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "displayName": "If the request is ready"
+                    }
+                  }
+                },
+                {
+                  "If_Ready#Then": {
+                    "do": [
+                      {
+                        "Try": {
+                          "try": [
+                            {
+                              "Orchestrator_GET": {
+                                "call": "UiPath.IntSvc",
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Orchestrator_GET\": { statusCode: $output?.statusCode, content: $output?.content } } }"
+                                },
+                                "with": {
+                                  "connector": "uipath-uipath-orchestrator",
+                                  "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                  "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                  "proxyToVendorAPI": true,
+                                  "method": "POST",
+                                  "endpoint": "/http-request",
+                                  "headers": {
+                                    "Content-Type": "application/json"
+                                  },
+                                  "bodyParameters": {
+                                    "method": "GET",
+                                    "url": "${String($context.outputs?.Validate?.endpoint ?? '')}",
+                                    "headers": "${$context.outputs?.Validate?.headers ?? {}}",
+                                    "query": "${$context.outputs?.Validate?.query ?? {}}"
+                                  }
+                                },
+                                "metadata": {
+                                  "activityType": "Connector",
+                                  "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                                  "displayName": "UiPath Orchestrator HTTP Request",
+                                  "fullName": "Connector",
+                                  "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                                  "assemblyQualifiedName": "Connector"
+                                }
+                              }
+                            }
+                          ],
+                          "catch": {
+                            "as": "workflowError",
+                            "do": [
+                              {
+                                "Record_Error": {
+                                  "run": {
+                                    "script": {
+                                      "code": "// Studio Web types $workflowError as {}; reading it through this keeps the\n  // property reads below from being flagged.\n  const untyped = function (value) { return value; };\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : (typeof value === \"string\" ? value : (() => { try { return JSON.stringify(value); } catch (e) { return String(value); } })());\n  const clean = value => text(value).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \");\n  const candidates = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status, error?.statusCode];\n  let statusCode = candidates.map(candidate => Number(candidate)).find(candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599) ?? 0;\n  const parts = [error?.message, error?.title, error?.detail, error?.data?.cause?.message, error?.data?.message, error?.data?.detail].map(clean).filter(Boolean);\n  const corpus = parts.join(\" | \");\n  const statusMatch = corpus.match(/HTTP Status:\\s*(\\d{3})\\s*-\\s*([^{|]*)/i);\n  if (statusMatch) statusCode = Number(statusMatch[1]);\n  let upstreamMessage = statusMatch ? statusMatch[2].trim().replace(/\\.$/, \"\").slice(0, 300) : \"\";\n  let upstreamErrorCode = null;\n  const bodyStart = corpus.indexOf(\"{\", statusMatch ? statusMatch.index : 0);\n  if (bodyStart >= 0) {\n    const slice = corpus.slice(bodyStart);\n    let body = null;\n    for (let close = slice.lastIndexOf(\"}\"); close > 0 && !body; close = slice.lastIndexOf(\"}\", close - 1)) {\n      try { body = JSON.parse(slice.slice(0, close + 1)); } catch (e) { body = null; }\n    }\n    if (body && typeof body === \"object\") {\n      if (body.message) upstreamMessage = clean(body.message).slice(0, 300);\n      if (body.errorCode !== undefined && body.errorCode !== null) upstreamErrorCode = Number.isFinite(Number(body.errorCode)) ? Number(body.errorCode) : clean(body.errorCode);\n    } else {\n      const messageMatch = slice.match(/\"message\"\\s*:\\s*\"([^\"]*)\"/);\n      if (messageMatch) upstreamMessage = messageMatch[1].slice(0, 300);\n      const codeMatch = slice.match(/\"errorCode\"\\s*:\\s*\"?(\\d+)/);\n      if (codeMatch) upstreamErrorCode = Number(codeMatch[1]);\n    }\n  }\n  const summary = (parts[0] || \"\").slice(0, 300);\n  return {\n    statusCode: statusCode,\n    message: upstreamMessage || summary || \"The Orchestrator request failed.\",\n    errorCode: upstreamErrorCode\n  };",
+                                      "language": "javascript",
+                                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                                    }
+                                  },
+                                  "export": {
+                                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Record_Error\": $output } }"
+                                  },
+                                  "metadata": {
+                                    "activityType": "JsInvoke",
+                                    "displayName": "Record the upstream error",
+                                    "fullName": "JsInvoke"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "export": {
+                            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Try\": $output } }"
+                          },
+                          "metadata": {
+                            "activityType": "TryCatch",
+                            "displayName": "Send the GET request",
+                            "fullName": "TryCatch"
+                          }
+                        }
+                      }
+                    ],
+                    "then": "exit"
+                  }
+                },
+                {
+                  "If_Ready#Else": {
+                    "do": [
+                      {
+                        "empty": {
+                          "set": "${null}"
+                        }
+                      }
+                    ],
+                    "then": "exit"
+                  }
+                }
+              ],
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Ready\": $output } }"
+              },
+              "metadata": {
+                "activityType": "If",
+                "displayName": "If the request is ready",
+                "fullName": "If"
+              }
+            }
+          },
+          {
+            "Shape": {
+              "run": {
+                "script": {
+                  "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):\\/\\//gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \"://\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\nconst SPEC = {\"name\":\"Get_Machines\",\"description\":\"Lists machines and machine templates: type, scope, target framework and runtime slots. FolderId is optional: the list is tenant-wide with or without it. Machines carry no online status; use Get_Sessions for that. Licence and connection secrets are never returned. Page size defaults to 50, maximum 1000.\",\"endpoint\":\"/odata/Machines\",\"folder\":\"optional\",\"keyType\":\"int\",\"fields\":[\"Id\",\"Key\",\"Name\",\"Description\",\"Type\",\"Scope\",\"TargetFramework\",\"AutomationType\",\"UnattendedSlots\",\"NonProductionSlots\",\"TestAutomationSlots\",\"HeadlessSlots\",\"HostingSlots\",\"AutomationCloudSlots\",\"AgentSlots\",\"FunctionSlots\",\"ServerlessLicensingModel\",\"ExecutionOptions\",\"EndpointDetectionStatus\"],\"filterable\":[\"Id\",\"Key\",\"Name\",\"Type\",\"Scope\",\"TargetFramework\",\"AutomationType\",\"UnattendedSlots\",\"NonProductionSlots\"],\"sortable\":[\"Id\",\"Name\",\"Type\"],\"defaultSelect\":[\"Id\",\"Name\",\"Type\",\"Scope\",\"TargetFramework\",\"UnattendedSlots\",\"NonProductionSlots\"],\"optIn\":[],\"jsonStringFields\":[],\"enums\":{\"Type\":[\"Standard\",\"Template\"],\"Scope\":[\"Default\",\"Shared\",\"PersonalWorkspace\",\"Cloud\",\"Serverless\",\"AutomationCloudRobot\",\"ElasticRobot\",\"ProcessOrchestration\",\"AgentService\"],\"ExecutionOptions\":[\"None\",\"AgentsOnUnattended\"],\"EndpointDetectionStatus\":[\"NotAvailable\",\"Mixed\",\"Enabled\"],\"AutomationType\":[\"Any\",\"Foreground\",\"Background\"],\"TargetFramework\":[\"Any\",\"Windows\",\"Portable\"],\"ServerlessLicensingModel\":[\"RobotUnits\",\"LicenseSlots\",\"Hybrid\"]},\"hints\":{\"Status\":\"(no status field; use /odata/Sessions State)\",\"LicenseType\":\"(not a field)\",\"IsUnresponsive\":\"(Sessions field, not Machines)\",\"RobotSlots\":\"UnattendedSlots\"},\"topMax\":1000};\nconst MAX_CHARS = 256000;\n\n// Key names that look like a secret. \"pass\" counts unless it is part of a word such as passive,\n// passed, passing, passage, passenger or passport; pin and sas count only as a whole name or a suffix.\nconst SECRET_KEY = new RegExp([\n  \"password\", \"passwd\", \"passphrase\", \"pass(?![a-z]*(?:iv|ed|ing|age|enger|port))\", \"pwd\",\n  \"secret\", \"licensekey\", \"token\", \"api[-_]?key\", \"private[-_]?key\", \"access[-_]?key\",\n  \"credential\", \"conn(?:ection)?[-_]?str(?:ing)?\", \"authorization\", \"^auth$\", \"auth[-_]?(?:header|key|code)\",\n  \"cookie\", \"bearer\", \"signature\", \"^pin$\", \"[-_]pin$\", \"^sas$\", \"sas[-_]?(?:token|key|url|uri)\",\n].join(\"|\"), \"i\");\n// Never returned by any tool; the two credential-store names do not match SECRET_KEY.\nconst NEVER_KEYS = [\"clientsecret\", \"licensekey\", \"password\", \"credentialpassword\", \"credentialusername\",\n  \"secretvalue\", \"credentialstoreid\", \"credentialtype\", \"secret\", \"adminpassword\"];\nconst JSON_FIELDS = SPEC.jsonStringFields || [];\n// Opt-in fields that hold objects (queue item SpecificContent, Output and\n// ProcessingException), or the same object as one JSON string: their string values are\n// often serialised JSON, so text that looks like JSON is parsed and cleaned too, the\n// same way as JSON_FIELDS.\nconst OPT_IN = SPEC.optIn || [];\n// Connection-string, credential and secret assets can hold passwords in their value,\n// so only Text, Integer and Bool assets keep their value fields.\nconst ASSET_VALUE_FIELDS = SPEC.endpoint === \"/odata/Assets\"\n  ? [\"StringValue\", \"Value\", \"JsonValue\", \"IntValue\", \"BoolValue\"] : [];\nconst SAFE_ASSET_TYPES = [\"Text\", \"Integer\", \"Bool\", \"Boolean\"];\nconst MAX_MESSAGE = 1000;\n\nconst own = function (obj, key) {\n  return obj !== null && typeof obj === \"object\" && Object.keys(obj).indexOf(key) !== -1;\n};\nconst isObject = function (v) { return v !== null && typeof v === \"object\" && !Array.isArray(v); };\nconst dropKey = function (key) {\n  return key === \"__proto__\" || key.indexOf(\"@odata.\") !== -1 || SECRET_KEY.test(key) ||\n    NEVER_KEYS.indexOf(key.toLowerCase()) !== -1;\n};\n// Inside a JSON string field, strings that look like JSON are parsed and cleaned too,\n// to this many levels; past it, or when such text does not parse, text that names a\n// secret is replaced rather than returned.\nconst MAX_JSON_DEPTH = 5;\nconst UNPARSABLE = \"[redacted: unparsable]\";\nconst parseJson = function (text) {\n  try { return { ok: true, value: JSON.parse(text) }; } catch (e) { return { ok: false, value: undefined }; }\n};\nconst guardText = function (text) { return SECRET_KEY.test(text) ? UNPARSABLE : text; };\n// A redacted deep copy: secret-named, never-returned and @odata.* keys removed at every depth.\n// depth is null outside JSON string fields and object opt-in fields (strings are left\n// alone) and counts the levels of parsed JSON text inside them.\nconst clean = function (value, depth) {\n  if (typeof value === \"string\") {\n    if (depth === null || !/^\\s*[{[]/.test(value)) return value;\n    if (depth >= MAX_JSON_DEPTH) return guardText(value);\n    const nested = parseJson(value);\n    return nested.ok ? clean(nested.value, depth + 1) : guardText(value);\n  }\n  if (Array.isArray(value)) return value.map(function (v) { return clean(v, depth); });\n  if (!isObject(value)) return value;\n  const out = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    if (!dropKey(keys[i])) out[keys[i]] = clean(value[keys[i]], depth);\n  }\n  return out;\n};\n// A JSON string field: parsed so the keys inside it are redacted too. Text that does\n// not parse, or parses to a plain value, stays as it is unless it names a secret.\nconst cleanJsonField = function (text) {\n  const json = parseJson(text);\n  if (!json.ok) return guardText(text);\n  if (json.value !== null && typeof json.value === \"object\") return clean(json.value, 1);\n  return typeof json.value === \"string\" ? guardText(text) : text;\n};\n// A row keeps only the fields the request selected ($select), so a field Orchestrator returns\n// anyway, such as an asset's per-robot values or an expanded object, never leaves the tool.\nconst shapeRow = function (row, selected) {\n  if (!isObject(row)) return clean(row, null);\n  const out = {};\n  const keys = Object.keys(row);\n  for (let i = 0; i < keys.length; i++) {\n    const key = keys[i];\n    if (dropKey(key) || (selected.length && selected.indexOf(key) === -1)) continue;\n    const value = row[key];\n    if (JSON_FIELDS.indexOf(key) !== -1 && typeof value === \"string\") out[key] = cleanJsonField(value);\n    else if (OPT_IN.indexOf(key) !== -1 && ((value !== null && typeof value === \"object\") || typeof value === \"string\")) out[key] = clean(value, 0);\n    else out[key] = clean(value, null);\n  }\n  if (ASSET_VALUE_FIELDS.length && SAFE_ASSET_TYPES.indexOf(out.ValueType) === -1) {\n    for (let i = 0; i < ASSET_VALUE_FIELDS.length; i++) delete out[ASSET_VALUE_FIELDS[i]];\n  }\n  return out;\n};\n\nconst toInt = function (v, fallback) {\n  const n = typeof v === \"number\" ? v : (typeof v === \"string\" && /^\\s*\\d{1,15}\\s*$/.test(v) ? Number(v) : NaN);\n  return Number.isSafeInteger(n) && n >= 0 ? n : fallback;\n};\nconst text = function (v) {\n  const s = typeof v === \"string\" ? v.trim() : \"\";\n  return s.length > MAX_MESSAGE ? s.slice(0, MAX_MESSAGE) + \"...\" : s;\n};\nconst output = function (ok, items, count, nextSkip, truncated, error) {\n  return { Ok: ok, Items: items, Count: count, NextSkip: nextSkip, Truncated: truncated, Error: error };\n};\nconst failure = function (code, message, hint) {\n  return output(false, [], null, null, false, { Code: code, Message: defang(message), Hint: defang(hint || \"\") });\n};\nconst FOLDER_MESSAGE = /folder does not exist|access to the folder|folder is required/i;\nconst upstreamHint = function (status, message) {\n  if ((status === 400 || status === 403 || status === 404) && FOLDER_MESSAGE.test(message)) {\n    return \"The robot account cannot see this folder, or the FolderId is wrong. Get the folder ids from Get_Folders.\";\n  }\n  if (status === 400) return \"Orchestrator refused the request. Check field names and enum values against the tool description, then try again.\";\n  if (status === 401) return \"The connection to Orchestrator was not accepted. Report it; retrying will not help.\";\n  if (status === 403) return \"The tool's robot account lacks a permission or folder access on this object. Report it; retrying will not help.\";\n  if (status === 404) return \"The record or folder was not found. Check the Id and FolderId.\";\n  if (status === 429) return \"Orchestrator is rate limiting requests. Wait a minute and try again later.\";\n  if (status >= 500) return \"Orchestrator had a server error. Try again later; report it if it persists.\";\n  return \"The request to Orchestrator did not complete. Try again later; report it if it persists.\";\n};\nconst upstream = function (statusRaw, message, errorCode) {\n  const status = toInt(statusRaw, 0);\n  const code = status > 0 ? \"UPSTREAM_\" + status : \"UPSTREAM_ERROR\";\n  let msg = text(message);\n  if (/^<(!doctype|html)/i.test(msg)) msg = \"\";\n  if (!msg) msg = status > 0 ? \"Orchestrator returned HTTP \" + status + \".\" : \"The request to Orchestrator failed.\";\n  if (errorCode !== undefined && errorCode !== null && errorCode !== \"\" && errorCode !== 0) {\n    msg += \" (Orchestrator error code \" + text(String(errorCode)) + \")\";\n  }\n  return failure(code, msg, upstreamHint(status, msg));\n};\nconst unexpected = function () {\n  return failure(\"UPSTREAM_UNEXPECTED\", \"Orchestrator answered with content that is not an OData result.\",\n    \"Try again later; report it if it persists.\");\n};\n\n// Keep as many rows as fit under MAX_CHARS. Each row is serialised once; the\n// envelope around the rows is small and is measured for each candidate count.\nconst fit = function (items, count, skip, isList, top) {\n  const n = items.length;\n  const sizes = new Array(n);\n  for (let i = 0; i < n; i++) sizes[i] = JSON.stringify(items[i]).length;\n  const nextFor = function (kept, truncated) {\n    if (!isList) return null;\n    if (truncated) return skip + kept;\n    // An empty page has nothing after it to point at, whatever Count says.\n    if (kept === 0) return null;\n    if (count !== null) return skip + kept < count ? skip + kept : null;\n    return kept === top ? skip + kept : null;\n  };\n  const total = function (kept, sum, truncated) {\n    const envelope = JSON.stringify(output(true, [], count, nextFor(kept, truncated), truncated, null)).length;\n    return envelope + sum + (kept > 1 ? kept - 1 : 0);\n  };\n  let sum = 0;\n  for (let i = 0; i < n; i++) sum += sizes[i];\n  if (total(n, sum, false) <= MAX_CHARS) return output(true, items, count, nextFor(n, false), false, null);\n  let kept = n;\n  while (kept > 0) {\n    kept--;\n    sum -= sizes[kept];\n    if (total(kept, sum, true) <= MAX_CHARS) break;\n  }\n  if (kept > 0) return output(true, items.slice(0, kept), count, nextFor(kept, true), true, null);\n  const first = isObject(items[0]) ? items[0] : {};\n  const large = (SPEC.optIn || []).filter(function (f) { return own(first, f); });\n  return output(false, [], count, isList ? skip : null, true, {\n    Code: \"ROW_TOO_LARGE\",\n    Message: \"The \" + (isList ? \"first row\" : \"record\") + \" is larger than the output limit of \" + MAX_CHARS + \" characters.\",\n    Hint: \"Use Select to pick fewer fields\" + (large.length ? \", leaving out large ones such as \" + large.join(\", \") : \"\") + \".\" +\n      (isList ? \" To step past this row, pass Skip \" + (skip + 1) + \".\" : \"\"),\n  });\n};\n\nconst run = function () {\n  const outputs = typeof $context !== \"undefined\" && $context && isObject($context.outputs) ? $context.outputs : {};\n  const validate = outputs.Validate;\n  if (!isObject(validate) || validate.ready !== true) {\n    const e = isObject(validate) && isObject(validate.error) ? validate.error : null;\n    if (e && typeof e.code === \"string\") return failure(e.code, String(e.message || \"\"), String(e.hint || \"\"));\n    return failure(\"INTERNAL_ERROR\", \"The request check did not produce a result.\", \"Report it; retrying will not help.\");\n  }\n  if (isObject(outputs.Record_Error)) {\n    const err = outputs.Record_Error;\n    return upstream(err.statusCode, err.message, err.errorCode);\n  }\n  const get = outputs.Orchestrator_GET;\n  if (!isObject(get)) return upstream(0, \"\", null);\n  const status = get.statusCode === undefined || get.statusCode === null ? 200 : toInt(get.statusCode, 0);\n  let content = get.content;\n  if (status < 200 || status > 299) {\n    // The error body can arrive as JSON text; read Orchestrator's message from it too.\n    let body = content;\n    if (typeof body === \"string\") { const parsed = parseJson(body); body = parsed.ok ? parsed.value : body; }\n    return upstream(status, isObject(body) ? body.message : \"\", isObject(body) ? body.errorCode : null);\n  }\n  if (typeof content === \"string\") {\n    try { content = JSON.parse(content); } catch (e) { return unexpected(); }\n  }\n  if (!isObject(content)) return unexpected();\n\n  const query = isObject(validate.query) ? validate.query : {};\n  const isList = !/\\)$/.test(String(validate.endpoint || \"\"));\n  if (isList && !Array.isArray(content.value)) return unexpected();\n  const skip = toInt(query.$skip, 0);\n  const top = toInt(query.$top, null);\n  const rows = isList ? content.value : [content];\n  const count = isList ? toInt(content[\"@odata.count\"], null) : 1;\n  const selected = String(query.$select || \"\").split(\",\").map(function (f) { return f.trim(); }).filter(Boolean);\n  return fit(rows.map(function (row) { return shapeRow(row, selected); }).map(defang), count, skip, isList, top);\n};\n\ntry {\n  return run();\n} catch (e) {\n  return failure(\"INTERNAL_ERROR\", \"The tool could not shape Orchestrator's answer.\", \"Report it; retrying will not help.\");\n}",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                }
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Shape\": $output } }"
+              },
+              "metadata": {
+                "activityType": "JsInvoke",
+                "displayName": "Shape the tool output",
+                "fullName": "JsInvoke"
+              }
+            }
+          },
+          {
+            "Response": {
+              "response": "${$context.outputs.Shape}",
+              "markJobAsFailed": false,
+              "then": "end",
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response\": $output } }"
+              },
+              "metadata": {
+                "activityType": "Response",
+                "displayName": "Response",
+                "fullName": "Response"
+              }
+            }
+          }
+        ],
+        "metadata": {
+          "activityType": "Sequence",
+          "displayName": "Sequence",
+          "fullName": "Sequence"
+        }
+      }
+    }
+  ],
+  "evaluate": {
+    "mode": "strict",
+    "language": "javascript"
+  }
+}

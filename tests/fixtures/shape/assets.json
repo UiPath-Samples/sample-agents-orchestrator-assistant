@@ -1,0 +1,13 @@
+{
+  "@odata.context": "https://example.invalid/odata/$metadata#Assets",
+  "@odata.count": 7,
+  "value": [
+    { "Id": 1, "Name": "Db", "ValueType": "DBConnectionString", "StringValue": "Server=x;Password=y", "Value": "Server=x;Password=y" },
+    { "Id": 2, "Name": "Txt", "ValueType": "Text", "StringValue": "hello", "Value": "hello" },
+    { "Id": 3, "Name": "Num", "ValueType": "Integer", "IntValue": 5, "Value": "5" },
+    { "Id": 4, "Name": "Flag", "ValueType": "Bool", "BoolValue": true, "Value": "True" },
+    { "Id": 5, "Name": "Web", "ValueType": "HttpConnectionString", "StringValue": "https://u:p@host", "Value": "https://u:p@host", "JsonValue": "{}" },
+    { "Id": 6, "Name": "Cred", "ValueType": "Credential", "Value": "user", "CredentialUsername": "user", "CredentialPassword": "pw" },
+    { "Id": 7, "Name": "NoType", "StringValue": "Server=x;Password=y", "IntValue": 0, "BoolValue": false }
+  ]
+}

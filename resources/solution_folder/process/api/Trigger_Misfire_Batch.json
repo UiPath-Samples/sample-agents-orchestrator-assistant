@@ -1,0 +1,64 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Trigger_Misfire_Batch",
+    "kind": "process",
+    "type": "api",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "856f424c-da68-4728-97d3-ec6f5a709b2d",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Trigger_Misfire_Batch"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "Connection",
+        "bindingKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Orchestrator folder pages",
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true",
+          "connector": "uipath-uipath-orchestrator",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-orchestrator",
+        "resourceKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "resourceName": "UiPath Orchestrator",
+        "folderKey": "266a0d11-5995-5740-50a6-d54ca13f62c8"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Api",
+      "name": "Trigger_Misfire_Batch",
+      "package": {
+        "key": "e690106f-5aa3-4c73-8065-59a2428e9690"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"content/Workflow.json\",\n      \"uniqueId\": \"103b6011-7b23-5977-b268-776f97ed45e3\",\n      \"input\": {\n        \"type\": \"object\",\n        \"title\": \"Inputs\",\n        \"properties\": {\n          \"LookbackDays\": {\n            \"type\": \"integer\",\n            \"title\": \"Lookback days\",\n            \"description\": \"Window of trigger-started jobs used to learn each trigger's cadence. Defaults to 30.\",\n            \"default\": 30\n          },\n          \"To\": {\n            \"type\": \"string\",\n            \"title\": \"Window end\",\n            \"description\": \"Optional ISO-8601 UTC end of the window. Defaults to now.\"\n          },\n          \"GraceMinutes\": {\n            \"type\": \"integer\",\n            \"title\": \"Grace minutes\",\n            \"description\": \"How far Orchestrator's own next occurrence may sit in the past before the trigger is called overdue. Defaults to 60.\",\n            \"default\": 60\n          },\n          \"CadenceMultiplier\": {\n            \"type\": \"number\",\n            \"title\": \"Cadence multiplier\",\n            \"description\": \"Multiple of the observed cadence after which a missing run is reported. Defaults to 2.\",\n            \"default\": 2\n          },\n          \"IncludeDisabled\": {\n            \"type\": \"boolean\",\n            \"title\": \"Include disabled triggers\",\n            \"description\": \"Report disabled triggers as well. Defaults to false.\",\n            \"default\": false\n          },\n          \"PageSize\": {\n            \"type\": \"integer\",\n            \"title\": \"Page size\",\n            \"description\": \"Rows per page. Defaults to 200.\",\n            \"default\": 200\n          },\n          \"MaxPages\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum pages\",\n            \"description\": \"Page ceiling per paged phase. Defaults to 50.\",\n            \"default\": 50\n          },\n          \"MaxFolders\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum folders\",\n            \"description\": \"Folder ceiling for the schedule sweep. Defaults to 200.\",\n            \"default\": 200\n          },\n          \"MaxRuntimeSeconds\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum runtime\",\n            \"description\": \"Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.\",\n            \"default\": 300\n          },\n          \"MaxRows\": {\n            \"type\": \"integer\",\n            \"title\": \"Maximum rows\",\n            \"description\": \"Misfire rows returned. Defaults to 50.\",\n            \"default\": 50\n          }\n        },\n        \"required\": [],\n        \"additionalProperties\": false\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"title\": \"Outputs\",\n        \"properties\": {\n          \"Succeeded\": {\n            \"type\": \"boolean\",\n            \"description\": \"True when every folder and page was scanned without error.\"\n          },\n          \"Window\": {\n            \"type\": \"object\",\n            \"description\": \"The job window used to learn cadence.\",\n            \"additionalProperties\": true\n          },\n          \"Totals\": {\n            \"type\": \"object\",\n            \"description\": \"Folders, schedules, triggered jobs and misfire counts.\",\n            \"additionalProperties\": true\n          },\n          \"Misfires\": {\n            \"type\": \"array\",\n            \"description\": \"Triggers that did not fire as expected, each with its reasons, observed cadence, expected next occurrence and last run.\",\n            \"items\": {\n              \"type\": \"object\",\n              \"additionalProperties\": true\n            }\n          },\n          \"Coverage\": {\n            \"type\": \"object\",\n            \"description\": \"Completeness, folders swept versus discovered, ceilings and per-folder errors.\",\n            \"additionalProperties\": true\n          },\n          \"Error\": {\n            \"type\": \"object\",\n            \"description\": \"Structured error when the scan could not run.\",\n            \"additionalProperties\": true\n          }\n        }\n      },\n      \"type\": \"Api\"\n    }\n  ]\n}",
+      "entryPointName": "content/Workflow.json",
+      "entryPointUniqueId": "103b6011-7b23-5977-b268-776f97ed45e3"
+    },
+    "locks": [],
+    "key": "3e34181e-e384-4f9b-9e6d-966a235cb513",
+    "files": []
+  }
+}

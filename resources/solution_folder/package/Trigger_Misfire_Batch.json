@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Trigger_Misfire_Batch",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "856f424c-da68-4728-97d3-ec6f5a709b2d",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Trigger_Misfire_Batch"
+    },
+    "locks": [],
+    "key": "e690106f-5aa3-4c73-8065-59a2428e9690",
+    "files": []
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+  "$id": "entry-points.json",
+  "entryPoints": [
+    {
+      "filePath": "content/Workflow.json",
+      "uniqueId": "3e392d64-96e0-5c7d-b44b-a92ec391d890",
+      "input": {
+        "type": "object",
+        "title": "Inputs",
+        "properties": {
+          "FolderId": {
+            "type": "integer",
+            "title": "Folder Id",
+            "description": "Optional. The numeric Id of the folder that could not be read, from Get_Folders or the failed call's FolderId. With it, Links adds FolderAccess and AddToFolder for that folder."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "title": "Outputs",
+        "properties": {
+          "Ok": {
+            "type": "boolean",
+            "description": "True when the links were built; false when Error says why not."
+          },
+          "RobotAccount": {
+            "type": "object",
+            "nullable": true,
+            "description": "The robot account the tools run as: its numeric Id and its UserName. Null when it could not be read.",
+            "properties": {
+              "Id": {
+                "type": "integer",
+                "description": "The robot account's user Id."
+              },
+              "UserName": {
+                "type": "string",
+                "description": "The robot account's user name."
+              }
+            }
+          },
+          "OrchestratorUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The tenant's Orchestrator address, ending in orchestrator_/. Every link starts with it. Null when Ok is false."
+          },
+          "Links": {
+            "type": "object",
+            "nullable": true,
+            "description": "Copyable links to the Orchestrator pages where an administrator grants the robot account access. Built only from OrchestratorUrl, numeric ids and fixed paths. Null when Ok is false.",
+            "properties": {
+              "Folders": {
+                "type": "string",
+                "description": "The tenant's Folders page."
+              },
+              "Roles": {
+                "type": "string",
+                "description": "The tenant's Roles page under Manage Access."
+              },
+              "TenantAccess": {
+                "type": "string",
+                "description": "The robot account's tenant role assignment, for Tenant-scope permissions."
+              },
+              "FolderAccess": {
+                "type": "string",
+                "description": "The access page of the folder FolderId names: the accounts assigned to it and their roles. When the robot account is already assigned there, open its row menu and choose Edit role in this folder. Only when FolderId is given."
+              },
+              "AddToFolder": {
+                "type": "string",
+                "description": "The page that assigns an account to the folder FolderId names, with roles: choose the robot account and its roles, when it is not assigned there yet. Only when FolderId is given."
+              }
+            }
+          },
+          "Permissions": {
+            "type": "array",
+            "description": "The permission each tool needs and its role scope, Tenant or Folder, as the setup's two read-only roles grant them.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Tool": {
+                  "type": "string"
+                },
+                "Permission": {
+                  "type": "string"
+                },
+                "Scope": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "Error": {
+            "type": "object",
+            "nullable": true,
+            "description": "Null on success. Otherwise Code, Message and Hint. Codes: UNKNOWN_INPUT, INVALID_FOLDER, NO_ORCHESTRATOR_URL, UPSTREAM_<status>, UPSTREAM_ERROR, UPSTREAM_UNEXPECTED, INTERNAL_ERROR. NO_ORCHESTRATOR_URL means Orchestrator gave no usable address: name the pages instead of giving links.",
+            "properties": {
+              "Code": {
+                "type": "string",
+                "description": "The error code."
+              },
+              "Message": {
+                "type": "string",
+                "description": "What went wrong."
+              },
+              "Hint": {
+                "type": "string",
+                "description": "What to do next."
+              }
+            }
+          }
+        }
+      },
+      "type": "Api"
+    }
+  ]
+}

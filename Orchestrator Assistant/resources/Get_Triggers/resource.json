@@ -1,0 +1,115 @@
+{
+  "$resourceType": "tool",
+  "id": "ffa7faf4-8faa-56d4-a6f5-c545fdce50d3",
+  "referenceKey": "82d9abdc-ee7f-4a2e-83d9-2c0954831244",
+  "name": "Get_Triggers",
+  "type": "api",
+  "description": "Lists the time and queue triggers (process schedules) in a folder: enabled state, cron expression, next run, and the queue name on queue triggers (QueueDefinitionName is set only on queue triggers). FolderId is required. Page size defaults to 50, maximum 1000.",
+  "location": "solution",
+  "isEnabled": true,
+  "inputSchema": {
+    "type": "object",
+    "title": "Inputs",
+    "properties": {
+      "FolderId": {
+        "type": "integer",
+        "title": "Folder Id",
+        "description": "Required. The numeric Id of the folder to read, from Get_Folders. Sent as the X-UIPATH-OrganizationUnitId header."
+      },
+      "Id": {
+        "type": "integer",
+        "title": "Id",
+        "description": "Reads one record by its key instead of a list (a positive whole number). Cannot be combined with Filter, OrderBy, Top or Skip."
+      },
+      "Filter": {
+        "type": "string",
+        "title": "Filter",
+        "description": "OData $filter expression. Filterable fields: Id, Key, Name, Enabled, ReleaseId, ReleaseName, PackageName, StartProcessCron, StartProcessNextOccurrence, QueueDefinitionId, QueueDefinitionName, JobPriority, RuntimeType. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths."
+      },
+      "Select": {
+        "type": "string",
+        "title": "Select",
+        "description": "Comma-separated fields to return. Default: Id, Name, Enabled, ReleaseName, StartProcessCron, StartProcessNextOccurrence, QueueDefinitionName, TimeZoneIana. All fields: Id, Key, Name, Enabled, ReleaseId, ReleaseKey, ReleaseName, PackageName, StartProcessCron, StartProcessCronSummary, StartProcessNextOccurrence, StartStrategy, TimeZoneId, TimeZoneIana, QueueDefinitionId, QueueDefinitionName, ItemsActivationThreshold, MaxJobsForActivation, JobPriority, RuntimeType, StopProcessDate, UseCalendar, CalendarName, ConsecutiveJobFailuresThreshold, JobFailuresGracePeriodInHours, Description."
+      },
+      "OrderBy": {
+        "type": "string",
+        "title": "Order by",
+        "description": "OData $orderby, for example \"Id desc\". Sortable fields: Id, Name, Enabled, ReleaseName, StartProcessNextOccurrence."
+      },
+      "Top": {
+        "type": "integer",
+        "title": "Top",
+        "description": "Page size, 1 to 1000. Default 50."
+      },
+      "Skip": {
+        "type": "integer",
+        "title": "Skip",
+        "description": "Rows to skip; pass NextSkip from the previous result to read the next page. Default 0."
+      }
+    },
+    "required": [
+      "FolderId"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "title": "Outputs",
+    "properties": {
+      "Ok": {
+        "type": "boolean",
+        "description": "True when the read succeeded; false when Error says why it did not."
+      },
+      "Items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "description": "The rows read (one row for an Id read), with the selected fields only. Keys whose names look like secrets are removed at any depth."
+      },
+      "Count": {
+        "type": "integer",
+        "nullable": true,
+        "description": "Total rows matching the request across all pages, as Orchestrator counts them; null when unknown."
+      },
+      "NextSkip": {
+        "type": "integer",
+        "nullable": true,
+        "description": "The Skip value for the next page; null when there are no more rows."
+      },
+      "Truncated": {
+        "type": "boolean",
+        "description": "True when rows were left out to keep the output under the size limit; continue with NextSkip."
+      },
+      "Error": {
+        "type": "object",
+        "nullable": true,
+        "description": "Null on success. Otherwise Code, Message and Hint. Codes: UNKNOWN_INPUT, INVALID_FOLDER, MISSING_FOLDER, INVALID_SELECT_FIELD, INVALID_ID, MISSING_INPUT, INVALID_FILTER_FIELD, INVALID_FILTER_LITERAL, INVALID_FILTER_ENUM, INVALID_ORDERBY_FIELD, INVALID_TOP, INVALID_SKIP, UPSTREAM_<status>, UPSTREAM_ERROR, UPSTREAM_UNEXPECTED, ROW_TOO_LARGE, INTERNAL_ERROR. UPSTREAM_<status> carries Orchestrator's HTTP status, for example UPSTREAM_403, with Orchestrator's own message.",
+        "properties": {
+          "Code": {
+            "type": "string",
+            "description": "The error code."
+          },
+          "Message": {
+            "type": "string",
+            "description": "What went wrong."
+          },
+          "Hint": {
+            "type": "string",
+            "description": "What to do next."
+          }
+        }
+      }
+    }
+  },
+  "settings": {},
+  "guardrail": {
+    "policies": []
+  },
+  "argumentProperties": {},
+  "properties": {
+    "processName": "Get_Triggers",
+    "folderPath": "solution_folder",
+    "exampleCalls": []
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "oneFolder": {
+    "/odata/Folders": { "all": { "value": [
+      { "Id": 101, "FullyQualifiedName": "Finance" },
+      { "Id": 102, "FullyQualifiedName": "HR" }
+    ] } },
+    "/odata/Jobs": { "all": { "value": [
+      { "Id": 7001, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f01", "State": "Successful", "ReleaseName": "InvoiceRun", "StartTime": "2026-11-28T08:00:00Z", "EndTime": "2026-11-28T08:04:00Z", "OrganizationUnitId": 101 },
+      { "Id": 7002, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f02", "State": "Successful", "ReleaseName": "InvoiceRun", "StartTime": "2026-11-29T08:00:00Z", "EndTime": "2026-11-29T08:04:00Z", "OrganizationUnitId": 101 },
+      { "Id": 7003, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f03", "State": "Faulted", "ReleaseName": "InvoiceRun", "StartTime": "2026-11-30T08:00:00Z", "EndTime": "2026-11-30T08:01:00Z", "OrganizationUnitId": 101 },
+      { "Id": 7004, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f04", "State": "Successful", "ReleaseName": "InvoiceRun", "StartTime": "2026-11-30T09:00:00Z", "EndTime": "2026-11-30T09:04:00Z", "OrganizationUnitId": 101 },
+      { "Id": 7005, "Key": "0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f05", "State": "Faulted", "ReleaseName": "PayrollExport", "StartTime": "2026-11-30T09:00:00Z", "EndTime": "2026-11-30T09:01:00Z", "OrganizationUnitId": 102 }
+    ] } }
+  },
+  "emptyFolder": {
+    "/odata/Folders": { "all": { "value": [ { "Id": 103, "FullyQualifiedName": "Operations" } ] } },
+    "/odata/Jobs": { "all": { "value": [] } }
+  },
+  "jobsForbidden": {
+    "/odata/Folders": { "all": { "value": [ { "Id": 101, "FullyQualifiedName": "Finance" } ] } },
+    "/odata/Jobs": { "all": { "status": 403, "statusText": "Forbidden", "body": { "message": "You are not authorized.", "errorCode": 0 } } }
+  }
+}

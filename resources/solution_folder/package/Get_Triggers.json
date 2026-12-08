@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Triggers",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "d8af925c-c229-4ba3-a23a-25e5fc6dd4d1",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Triggers"
+    },
+    "locks": [],
+    "key": "67e98c5e-3fca-4713-ae95-676c5df8fde1",
+    "files": []
+  }
+}

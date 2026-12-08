@@ -1,0 +1,64 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Access_Links",
+    "kind": "process",
+    "type": "api",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "b46c4628-f14c-4d07-a7ff-d57468446b69",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Get_Access_Links"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "Connection",
+        "bindingKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "UiPath Orchestrator HTTP Request",
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true",
+          "connector": "uipath-uipath-orchestrator",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-orchestrator",
+        "resourceKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "resourceName": "UiPath Orchestrator",
+        "folderKey": "266a0d11-5995-5740-50a6-d54ca13f62c8"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Api",
+      "name": "Get_Access_Links",
+      "package": {
+        "key": "173bd89f-1a16-498d-a59b-1ae8bce4711c"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"content/Workflow.json\",\n      \"uniqueId\": \"3e392d64-96e0-5c7d-b44b-a92ec391d890\",\n      \"input\": {\n        \"type\": \"object\",\n        \"title\": \"Inputs\",\n        \"properties\": {\n          \"FolderId\": {\n            \"type\": \"integer\",\n            \"title\": \"Folder Id\",\n            \"description\": \"Optional. The numeric Id of the folder that could not be read, from Get_Folders or the failed call's FolderId. With it, Links adds FolderAccess and AddToFolder for that folder.\"\n          }\n        },\n        \"required\": [],\n        \"additionalProperties\": false\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"title\": \"Outputs\",\n        \"properties\": {\n          \"Ok\": {\n            \"type\": \"boolean\",\n            \"description\": \"True when the links were built; false when Error says why not.\"\n          },\n          \"RobotAccount\": {\n            \"type\": \"object\",\n            \"nullable\": true,\n            \"description\": \"The robot account the tools run as: its numeric Id and its UserName. Null when it could not be read.\",\n            \"properties\": {\n              \"Id\": {\n                \"type\": \"integer\",\n                \"description\": \"The robot account's user Id.\"\n              },\n              \"UserName\": {\n                \"type\": \"string\",\n                \"description\": \"The robot account's user name.\"\n              }\n            }\n          },\n          \"OrchestratorUrl\": {\n            \"type\": \"string\",\n            \"nullable\": true,\n            \"description\": \"The tenant's Orchestrator address, ending in orchestrator_/. Every link starts with it. Null when Ok is false.\"\n          },\n          \"Links\": {\n            \"type\": \"object\",\n            \"nullable\": true,\n            \"description\": \"Copyable links to the Orchestrator pages where an administrator grants the robot account access. Built only from OrchestratorUrl, numeric ids and fixed paths. Null when Ok is false.\",\n            \"properties\": {\n              \"Folders\": {\n                \"type\": \"string\",\n                \"description\": \"The tenant's Folders page.\"\n              },\n              \"Roles\": {\n                \"type\": \"string\",\n                \"description\": \"The tenant's Roles page under Manage Access.\"\n              },\n              \"TenantAccess\": {\n                \"type\": \"string\",\n                \"description\": \"The robot account's tenant role assignment, for Tenant-scope permissions.\"\n              },\n              \"FolderAccess\": {\n                \"type\": \"string\",\n                \"description\": \"The access page of the folder FolderId names: the accounts assigned to it and their roles. When the robot account is already assigned there, open its row menu and choose Edit role in this folder. Only when FolderId is given.\"\n              },\n              \"AddToFolder\": {\n                \"type\": \"string\",\n                \"description\": \"The page that assigns an account to the folder FolderId names, with roles: choose the robot account and its roles, when it is not assigned there yet. Only when FolderId is given.\"\n              }\n            }\n          },\n          \"Permissions\": {\n            \"type\": \"array\",\n            \"description\": \"The permission each tool needs and its role scope, Tenant or Folder, as the setup's two read-only roles grant them.\",\n            \"items\": {\n              \"type\": \"object\",\n              \"properties\": {\n                \"Tool\": {\n                  \"type\": \"string\"\n                },\n                \"Permission\": {\n                  \"type\": \"string\"\n                },\n                \"Scope\": {\n                  \"type\": \"string\"\n                }\n              }\n            }\n          },\n          \"Error\": {\n            \"type\": \"object\",\n            \"nullable\": true,\n            \"description\": \"Null on success. Otherwise Code, Message and Hint. Codes: UNKNOWN_INPUT, INVALID_FOLDER, NO_ORCHESTRATOR_URL, UPSTREAM_<status>, UPSTREAM_ERROR, UPSTREAM_UNEXPECTED, INTERNAL_ERROR. NO_ORCHESTRATOR_URL means Orchestrator gave no usable address: name the pages instead of giving links.\",\n            \"properties\": {\n              \"Code\": {\n                \"type\": \"string\",\n                \"description\": \"The error code.\"\n              },\n              \"Message\": {\n                \"type\": \"string\",\n                \"description\": \"What went wrong.\"\n              },\n              \"Hint\": {\n                \"type\": \"string\",\n                \"description\": \"What to do next.\"\n              }\n            }\n          }\n        }\n      },\n      \"type\": \"Api\"\n    }\n  ]\n}\n",
+      "entryPointName": "content/Workflow.json",
+      "entryPointUniqueId": "3e392d64-96e0-5c7d-b44b-a92ec391d890"
+    },
+    "locks": [],
+    "key": "63d173e0-14ce-478a-bb1e-5387415670f2",
+    "files": []
+  }
+}

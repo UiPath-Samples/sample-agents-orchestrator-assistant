@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Robots",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "e8d5d1b6-718b-49b5-a197-5194e19e65ed",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Robots"
+    },
+    "locks": [],
+    "key": "ab6b443d-38f0-40ef-ad38-bbe1e3450055",
+    "files": []
+  }
+}

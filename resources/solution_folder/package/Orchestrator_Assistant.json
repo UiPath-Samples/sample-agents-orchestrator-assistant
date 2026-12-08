@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Orchestrator Assistant",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "6b1f6890-c5da-4824-bf1e-280201e49261",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Orchestrator Assistant"
+    },
+    "locks": [],
+    "key": "07c7df1c-3c1b-4351-9a72-61f9d35b2bf9",
+    "files": []
+  }
+}

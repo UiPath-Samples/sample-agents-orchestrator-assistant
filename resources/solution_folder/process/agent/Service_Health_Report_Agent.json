@@ -1,0 +1,162 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Service Health Report Agent",
+    "kind": "process",
+    "type": "agent",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "01a4520b-c7fb-4677-a807-566910d1e69f",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Service Health Report Agent"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "process",
+        "bindingKey": "Estate_Health_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Estate_Health_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Folders",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Folders",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Jobs",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Jobs",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Queues",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Queues",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Triggers",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Triggers",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Job_Signal_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Job_Signal_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Queue_Health_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Queue_Health_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Trigger_Misfire_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Trigger_Misfire_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Agent",
+      "name": "Service Health Report Agent",
+      "package": {
+        "key": "18d714e1-75a7-495c-87f7-761f344a374b"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"/content/agent.json\",\n      \"uniqueId\": \"70e12bc6-e190-55f5-90a9-00e02f8781b0\",\n      \"type\": \"agent\",\n      \"input\": {\n        \"type\": \"object\",\n        \"required\": [],\n        \"properties\": {\n          \"folders\": {\n            \"type\": \"string\",\n            \"default\": \"tenant\",\n            \"description\": \"Optional. Comma-separated Orchestrator folder paths to cover including their child folders, or 'tenant' for every folder the robot account can see. Default 'tenant'.\"\n          },\n          \"windowHours\": {\n            \"type\": \"integer\",\n            \"default\": 24,\n            \"description\": \"Optional. Reporting window length in hours ending at `to`, 1 to 720. Default 24.\"\n          },\n          \"to\": {\n            \"type\": \"string\",\n            \"description\": \"Optional UTC end of the window, ISO 8601 such as 2026-09-15T06:00:00Z. Defaults to now.\"\n          },\n          \"focus\": {\n            \"type\": \"string\",\n            \"description\": \"Optional area to prioritise: a process, queue, host, folder or business area.\"\n          },\n          \"template\": {\n            \"type\": \"string\",\n            \"description\": \"Optional requester instructions for structure, section names, owner groups, categories and thresholds. Never a source of facts.\"\n          }\n        }\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"required\": [\n          \"report\",\n          \"status\",\n          \"window\",\n          \"keyFigures\",\n          \"coverage\",\n          \"dataSources\"\n        ],\n        \"properties\": {\n          \"report\": {\n            \"type\": \"string\",\n            \"description\": \"The full report in Markdown, ready to send.\"\n          },\n          \"status\": {\n            \"type\": \"string\",\n            \"description\": \"complete when every requested folder and collector was covered without ceilings or errors; otherwise partial.\"\n          },\n          \"window\": {\n            \"type\": \"object\",\n            \"description\": \"The UTC window actually analysed.\",\n            \"properties\": {\n              \"from\": {\n                \"type\": \"string\"\n              },\n              \"to\": {\n                \"type\": \"string\"\n              },\n              \"hours\": {\n                \"type\": \"integer\"\n              }\n            }\n          },\n          \"keyFigures\": {\n            \"type\": \"object\",\n            \"description\": \"Headline numbers copied from tool results.\",\n            \"properties\": {\n              \"overallStatus\": {\n                \"type\": \"string\",\n                \"description\": \"Healthy, Monitoring, Degraded or Critical.\"\n              },\n              \"totalJobs\": {\n                \"type\": \"integer\"\n              },\n              \"successful\": {\n                \"type\": \"integer\"\n              },\n              \"faulted\": {\n                \"type\": \"integer\"\n              },\n              \"stopped\": {\n                \"type\": \"integer\"\n              },\n              \"notCompleted\": {\n                \"type\": \"integer\",\n                \"description\": \"Running, Pending, Suspended at window end.\"\n              },\n              \"successRate\": {\n                \"type\": \"number\",\n                \"description\": \"successful divided by completed jobs (successful + faulted + stopped), 0..1.\"\n              },\n              \"processesImpacted\": {\n                \"type\": \"integer\"\n              },\n              \"falseGreenParents\": {\n                \"type\": \"integer\"\n              },\n              \"triggersAtRisk\": {\n                \"type\": \"integer\"\n              },\n              \"queuesAtRisk\": {\n                \"type\": \"integer\"\n              }\n            }\n          },\n          \"coverage\": {\n            \"type\": \"object\",\n            \"description\": \"What was and was not covered.\",\n            \"properties\": {\n              \"foldersRequested\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"foldersCovered\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"foldersNotFound\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"partialReasons\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"toolRounds\": {\n                \"type\": \"integer\"\n              }\n            }\n          },\n          \"dataSources\": {\n            \"type\": \"array\",\n            \"description\": \"Which tools produced which sections, for traceability.\",\n            \"items\": {\n              \"type\": \"object\",\n              \"properties\": {\n                \"tool\": {\n                  \"type\": \"string\"\n                },\n                \"usedFor\": {\n                  \"type\": \"string\"\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  ]\n}\n",
+      "entryPointName": "/content/agent.json",
+      "entryPointUniqueId": "70e12bc6-e190-55f5-90a9-00e02f8781b0"
+    },
+    "locks": [],
+    "key": "c397feda-66e3-4300-9d51-e05d1eb1b3f3",
+    "files": []
+  }
+}

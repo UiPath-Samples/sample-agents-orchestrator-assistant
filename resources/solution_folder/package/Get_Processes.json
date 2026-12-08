@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Processes",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "279ab2d4-b098-4dfc-bd62-f9fac44a079b",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Processes"
+    },
+    "locks": [],
+    "key": "1318c81c-0bd2-4080-a2f6-07d14da3b1d5",
+    "files": []
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Queues",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "7b6138ed-96ac-4c86-aa7c-c1d3acf1e27a",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Queues"
+    },
+    "locks": [],
+    "key": "68eade1b-74f8-47ff-96e8-aaa41b016063",
+    "files": []
+  }
+}

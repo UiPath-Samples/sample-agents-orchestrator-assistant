@@ -1,0 +1,327 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Orchestrator Assistant",
+    "kind": "process",
+    "type": "agent",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "6b1f6890-c5da-4824-bf1e-280201e49261",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Orchestrator Assistant"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "process",
+        "bindingKey": "Estate_Health_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Estate_Health_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Access_Links",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Access_Links",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Assets",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Assets",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Folders",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Folders",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Job_Logs",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Job_Logs",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Jobs",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Jobs",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Machines",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Machines",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Packages",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Packages",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Processes",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Processes",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Queue_Items",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Queue_Items",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Queues",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Queues",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Robots",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Robots",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Sessions",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Sessions",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Storage_Buckets",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Storage_Buckets",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Get_Triggers",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Get_Triggers",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Job_Signal_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Job_Signal_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Queue_Health_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Queue_Health_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Service Health Report Agent",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Service Health Report Agent",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      },
+      {
+        "bindingType": "process",
+        "bindingKey": "Trigger_Misfire_Batch",
+        "bindingValues": {
+          "name": {
+            "defaultValue": "Trigger_Misfire_Batch",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true"
+        },
+        "resourceKind": "Process"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Agent",
+      "name": "Orchestrator Assistant",
+      "package": {
+        "key": "07c7df1c-3c1b-4351-9a72-61f9d35b2bf9"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"/content/agent.json\",\n      \"uniqueId\": \"a20c5c48-7eb9-5391-9f60-f11f8ad5020c\",\n      \"type\": \"agent\",\n      \"input\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"properties\": {}\n      }\n    }\n  ]\n}\n",
+      "entryPointName": "/content/agent.json",
+      "entryPointUniqueId": "a20c5c48-7eb9-5391-9f60-f11f8ad5020c"
+    },
+    "locks": [],
+    "key": "5c30fb94-b18c-417b-b882-68c201e34411",
+    "files": []
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Assets",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "a9a28bdb-ae44-451e-8175-3a612f0b6ca2",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Assets"
+    },
+    "locks": [],
+    "key": "70a2eebe-5848-46a2-8ff3-d0d428701761",
+    "files": []
+  }
+}

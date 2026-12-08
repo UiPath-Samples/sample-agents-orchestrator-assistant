@@ -1,0 +1,10 @@
+{
+  "@odata.context": "https://example.invalid/odata/$metadata#Jobs",
+  "@odata.count": 4,
+  "value": [
+    { "Id": 1, "InputArguments": "{\"user\":\"a\",\"apiKey\":\"x\",\"n\":1}", "OutputArguments": "{\"out\":{\"Token\":\"t\",\"rows\":[{\"secretNote\":\"s\",\"ok\":true}],\"blob\":\"{\\\"password\\\":\\\"inner\\\"}\"}}" },
+    { "Id": 2, "InputArguments": "not json {", "OutputArguments": null },
+    { "Id": 3, "InputArguments": "[{\"name\":\"a\",\"clientSecret\":\"b\"}]", "OutputArguments": "42" },
+    { "Id": 4, "InputArguments": "{\"__proto__\":{\"polluted\":true},\"keep\":\"yes\"}", "OutputArguments": "" }
+  ]
+}

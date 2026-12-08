@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Job_Signal_Batch",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "a4adda43-a52b-4094-b82a-5682f855c8a5",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Job_Signal_Batch"
+    },
+    "locks": [],
+    "key": "f6ccbcc1-ad45-4657-9fa5-4811e908f803",
+    "files": []
+  }
+}

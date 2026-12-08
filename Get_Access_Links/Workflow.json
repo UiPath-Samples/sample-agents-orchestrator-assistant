@@ -1,0 +1,410 @@
+{
+  "document": {
+    "dsl": "1.0.0",
+    "name": "Workflow",
+    "version": "0.0.1",
+    "namespace": "default",
+    "metadata": {
+      "variables": []
+    }
+  },
+  "input": {
+    "schema": {
+      "format": "json",
+      "document": {
+        "type": "object",
+        "title": "Inputs",
+        "properties": {
+          "FolderId": {
+            "type": "integer",
+            "title": "Folder Id",
+            "description": "Optional. The numeric Id of the folder that could not be read, from Get_Folders or the failed call's FolderId. With it, Links adds FolderAccess and AddToFolder for that folder."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  "output": {
+    "schema": {
+      "format": "json",
+      "document": {
+        "type": "object",
+        "title": "Outputs",
+        "properties": {
+          "Ok": {
+            "type": "boolean",
+            "description": "True when the links were built; false when Error says why not."
+          },
+          "RobotAccount": {
+            "type": "object",
+            "nullable": true,
+            "description": "The robot account the tools run as: its numeric Id and its UserName. Null when it could not be read.",
+            "properties": {
+              "Id": {
+                "type": "integer",
+                "description": "The robot account's user Id."
+              },
+              "UserName": {
+                "type": "string",
+                "description": "The robot account's user name."
+              }
+            }
+          },
+          "OrchestratorUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "The tenant's Orchestrator address, ending in orchestrator_/. Every link starts with it. Null when Ok is false."
+          },
+          "Links": {
+            "type": "object",
+            "nullable": true,
+            "description": "Copyable links to the Orchestrator pages where an administrator grants the robot account access. Built only from OrchestratorUrl, numeric ids and fixed paths. Null when Ok is false.",
+            "properties": {
+              "Folders": {
+                "type": "string",
+                "description": "The tenant's Folders page."
+              },
+              "Roles": {
+                "type": "string",
+                "description": "The tenant's Roles page under Manage Access."
+              },
+              "TenantAccess": {
+                "type": "string",
+                "description": "The robot account's tenant role assignment, for Tenant-scope permissions."
+              },
+              "FolderAccess": {
+                "type": "string",
+                "description": "The access page of the folder FolderId names: the accounts assigned to it and their roles. When the robot account is already assigned there, open its row menu and choose Edit role in this folder. Only when FolderId is given."
+              },
+              "AddToFolder": {
+                "type": "string",
+                "description": "The page that assigns an account to the folder FolderId names, with roles: choose the robot account and its roles, when it is not assigned there yet. Only when FolderId is given."
+              }
+            }
+          },
+          "Permissions": {
+            "type": "array",
+            "description": "The permission each tool needs and its role scope, Tenant or Folder, as the setup's two read-only roles grant them.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Tool": {
+                  "type": "string"
+                },
+                "Permission": {
+                  "type": "string"
+                },
+                "Scope": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "Error": {
+            "type": "object",
+            "nullable": true,
+            "description": "Null on success. Otherwise Code, Message and Hint. Codes: UNKNOWN_INPUT, INVALID_FOLDER, NO_ORCHESTRATOR_URL, UPSTREAM_<status>, UPSTREAM_ERROR, UPSTREAM_UNEXPECTED, INTERNAL_ERROR. NO_ORCHESTRATOR_URL means Orchestrator gave no usable address: name the pages instead of giving links.",
+            "properties": {
+              "Code": {
+                "type": "string",
+                "description": "The error code."
+              },
+              "Message": {
+                "type": "string",
+                "description": "What went wrong."
+              },
+              "Hint": {
+                "type": "string",
+                "description": "What to do next."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "do": [
+    {
+      "Sequence_1": {
+        "do": [
+          {
+            "WorkflowStart": {
+              "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+              "output": {
+                "as": "${$input}"
+              },
+              "export": {
+                "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+              },
+              "metadata": {
+                "activityType": "Assign",
+                "displayName": "Workflow start",
+                "fullName": "Assign",
+                "isTransparent": true
+              }
+            }
+          },
+          {
+            "Validate_Input": {
+              "run": {
+                "script": {
+                  "code": "// Checks the one optional input, FolderId, the way the Get tools check theirs.\n// Output: { ready: true, folderId: <positive whole number or null> } or\n// { ready: false, error: { code, message, hint }, folderId: null }.\nconst ACCEPTED = [\"FolderId\"];\nconst own = function (obj, key) {\n  return obj !== null && typeof obj === \"object\" && Object.keys(obj).indexOf(key) !== -1;\n};\nconst absent = function (v) {\n  return v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\n};\nconst fail = function (code, message, hint) {\n  return { ready: false, error: { code: code, message: message, hint: hint || \"\" }, folderId: null };\n};\n// Whole numbers arrive as JSON numbers or as plain digit strings; nothing else counts.\nconst toInt = function (v) {\n  if (typeof v === \"number\") return Number.isSafeInteger(v) ? v : NaN;\n  if (typeof v === \"string\" && /^\\s*-?\\d{1,15}\\s*$/.test(v)) return Number(v.trim());\n  return NaN;\n};\n\nlet input = {};\nif ($workflow && typeof $workflow === \"object\" && $workflow.input !== undefined && $workflow.input !== null) {\n  input = $workflow.input;\n} else if ($input !== undefined && $input !== null) {\n  input = $input;\n}\nif (typeof input !== \"object\" || Array.isArray(input)) {\n  return fail(\"UNKNOWN_INPUT\", \"Input must be an object of named inputs.\", \"Accepted inputs: \" + ACCEPTED.join(\", \") + \".\");\n}\nconst keys = Object.keys(input);\nfor (let k = 0; k < keys.length; k++) {\n  const key = keys[k];\n  if (ACCEPTED.indexOf(key) !== -1 || absent(input[key])) continue;\n  const near = key.replace(/^\\$/, \"\").toLowerCase() === \"folderid\";\n  return fail(\"UNKNOWN_INPUT\", String(key).slice(0, 100) + \" is not an input of Get_Access_Links.\",\n    (near ? \"Use FolderId (input names are case-sensitive). \" : \"\") + \"Accepted inputs: \" + ACCEPTED.join(\", \") + \".\");\n}\nconst raw = own(input, \"FolderId\") ? input[\"FolderId\"] : undefined;\nif (absent(raw)) return { ready: true, folderId: null };\nconst folderId = toInt(raw);\nif (!(folderId >= 1)) {\n  return fail(\"INVALID_FOLDER\", \"FolderId must be a folder's numeric Id (a positive whole number).\",\n    \"Read folder Ids with Get_Folders; folder names, paths and keys are not accepted. Leave FolderId out when no folder is known.\");\n}\nreturn { ready: true, folderId: folderId };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                }
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Validate_Input\": $output } }"
+              },
+              "metadata": {
+                "activityType": "JsInvoke",
+                "displayName": "Validate the input",
+                "fullName": "JsInvoke"
+              }
+            }
+          },
+          {
+            "If_Ready#Wrapper": {
+              "do": [
+                {
+                  "If_Ready": {
+                    "switch": [
+                      {
+                        "case": {
+                          "when": "${Boolean($context.outputs?.Validate_Input?.ready)}",
+                          "then": "If_Ready#Then"
+                        }
+                      },
+                      {
+                        "default": {
+                          "then": "If_Ready#Else"
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "displayName": "If the request is ready"
+                    }
+                  }
+                },
+                {
+                  "If_Ready#Then": {
+                    "do": [
+                      {
+                        "Current_User_Try": {
+                          "try": [
+                            {
+                              "Current_User_GET": {
+                                "call": "UiPath.IntSvc",
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Current_User_GET\": { statusCode: $output?.statusCode, content: $output?.content } } }"
+                                },
+                                "with": {
+                                  "connector": "uipath-uipath-orchestrator",
+                                  "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                  "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                  "proxyToVendorAPI": true,
+                                  "method": "POST",
+                                  "endpoint": "/http-request",
+                                  "headers": {
+                                    "Content-Type": "application/json"
+                                  },
+                                  "bodyParameters": {
+                                    "method": "GET",
+                                    "url": "/odata/Users/UiPath.Server.Configuration.OData.GetCurrentUser",
+                                    "headers": "${({ Accept: 'application/json', 'User-Agent': 'get-access-links' })}",
+                                    "query": "${({})}"
+                                  }
+                                },
+                                "metadata": {
+                                  "activityType": "Connector",
+                                  "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                                  "displayName": "Read the robot account",
+                                  "fullName": "Connector",
+                                  "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                                  "assemblyQualifiedName": "Connector"
+                                }
+                              }
+                            }
+                          ],
+                          "catch": {
+                            "as": "workflowError",
+                            "do": [
+                              {
+                                "Record_User_Error": {
+                                  "run": {
+                                    "script": {
+                                      "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : (typeof value === \"string\" ? value : (() => { try { return JSON.stringify(value); } catch (e) { return String(value); } })());\n  const clean = value => text(value).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \");\n  const candidates = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status, error?.statusCode];\n  let statusCode = candidates.map(candidate => Number(candidate)).find(candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599) ?? 0;\n  const parts = [error?.message, error?.title, error?.detail, error?.data?.cause?.message, error?.data?.message, error?.data?.detail].map(clean).filter(Boolean);\n  const corpus = parts.join(\" | \");\n  const statusMatch = corpus.match(/HTTP Status:\\s*(\\d{3})\\s*-\\s*([^{|]*)/i);\n  if (statusMatch) statusCode = Number(statusMatch[1]);\n  let upstreamMessage = statusMatch ? statusMatch[2].trim().replace(/\\.$/, \"\").slice(0, 300) : \"\";\n  let upstreamErrorCode = null;\n  const bodyStart = corpus.indexOf(\"{\", statusMatch ? statusMatch.index : 0);\n  if (bodyStart >= 0) {\n    const slice = corpus.slice(bodyStart);\n    let body = null;\n    for (let close = slice.lastIndexOf(\"}\"); close > 0 && !body; close = slice.lastIndexOf(\"}\", close - 1)) {\n      try { body = JSON.parse(slice.slice(0, close + 1)); } catch (e) { body = null; }\n    }\n    if (body && typeof body === \"object\") {\n      if (body.message) upstreamMessage = clean(body.message).slice(0, 300);\n      if (body.errorCode !== undefined && body.errorCode !== null) upstreamErrorCode = Number.isFinite(Number(body.errorCode)) ? Number(body.errorCode) : clean(body.errorCode);\n    } else {\n      const messageMatch = slice.match(/\"message\"\\s*:\\s*\"([^\"]*)\"/);\n      if (messageMatch) upstreamMessage = messageMatch[1].slice(0, 300);\n      const codeMatch = slice.match(/\"errorCode\"\\s*:\\s*\"?(\\d+)/);\n      if (codeMatch) upstreamErrorCode = Number(codeMatch[1]);\n    }\n  }\n  const summary = (parts[0] || \"\").slice(0, 300);\n  return {\n    statusCode: statusCode,\n    message: upstreamMessage || summary || \"The Orchestrator request failed.\",\n    errorCode: upstreamErrorCode\n  };",
+                                      "language": "javascript",
+                                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                                    }
+                                  },
+                                  "export": {
+                                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Current_User_Error\": $output } }"
+                                  },
+                                  "metadata": {
+                                    "activityType": "JsInvoke",
+                                    "displayName": "Record the upstream error",
+                                    "fullName": "JsInvoke"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "export": {
+                            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Current_User_Try\": $output } }"
+                          },
+                          "metadata": {
+                            "activityType": "TryCatch",
+                            "displayName": "Read the robot account safely",
+                            "fullName": "TryCatch"
+                          }
+                        }
+                      },
+                      {
+                        "Web_Settings_Try": {
+                          "try": [
+                            {
+                              "Web_Settings_GET": {
+                                "call": "UiPath.IntSvc",
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Web_Settings_GET\": { statusCode: $output?.statusCode, content: $output?.content } } }"
+                                },
+                                "with": {
+                                  "connector": "uipath-uipath-orchestrator",
+                                  "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                  "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                  "proxyToVendorAPI": true,
+                                  "method": "POST",
+                                  "endpoint": "/http-request",
+                                  "headers": {
+                                    "Content-Type": "application/json"
+                                  },
+                                  "bodyParameters": {
+                                    "method": "GET",
+                                    "url": "/odata/Settings/UiPath.Server.Configuration.OData.GetWebSettings",
+                                    "headers": "${({ Accept: 'application/json', 'User-Agent': 'get-access-links' })}",
+                                    "query": "${({})}"
+                                  }
+                                },
+                                "metadata": {
+                                  "activityType": "Connector",
+                                  "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                                  "displayName": "Read the Orchestrator address",
+                                  "fullName": "Connector",
+                                  "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                                  "assemblyQualifiedName": "Connector"
+                                }
+                              }
+                            }
+                          ],
+                          "catch": {
+                            "as": "workflowError",
+                            "do": [
+                              {
+                                "Record_Settings_Error": {
+                                  "run": {
+                                    "script": {
+                                      "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : (typeof value === \"string\" ? value : (() => { try { return JSON.stringify(value); } catch (e) { return String(value); } })());\n  const clean = value => text(value).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \");\n  const candidates = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status, error?.statusCode];\n  let statusCode = candidates.map(candidate => Number(candidate)).find(candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599) ?? 0;\n  const parts = [error?.message, error?.title, error?.detail, error?.data?.cause?.message, error?.data?.message, error?.data?.detail].map(clean).filter(Boolean);\n  const corpus = parts.join(\" | \");\n  const statusMatch = corpus.match(/HTTP Status:\\s*(\\d{3})\\s*-\\s*([^{|]*)/i);\n  if (statusMatch) statusCode = Number(statusMatch[1]);\n  let upstreamMessage = statusMatch ? statusMatch[2].trim().replace(/\\.$/, \"\").slice(0, 300) : \"\";\n  let upstreamErrorCode = null;\n  const bodyStart = corpus.indexOf(\"{\", statusMatch ? statusMatch.index : 0);\n  if (bodyStart >= 0) {\n    const slice = corpus.slice(bodyStart);\n    let body = null;\n    for (let close = slice.lastIndexOf(\"}\"); close > 0 && !body; close = slice.lastIndexOf(\"}\", close - 1)) {\n      try { body = JSON.parse(slice.slice(0, close + 1)); } catch (e) { body = null; }\n    }\n    if (body && typeof body === \"object\") {\n      if (body.message) upstreamMessage = clean(body.message).slice(0, 300);\n      if (body.errorCode !== undefined && body.errorCode !== null) upstreamErrorCode = Number.isFinite(Number(body.errorCode)) ? Number(body.errorCode) : clean(body.errorCode);\n    } else {\n      const messageMatch = slice.match(/\"message\"\\s*:\\s*\"([^\"]*)\"/);\n      if (messageMatch) upstreamMessage = messageMatch[1].slice(0, 300);\n      const codeMatch = slice.match(/\"errorCode\"\\s*:\\s*\"?(\\d+)/);\n      if (codeMatch) upstreamErrorCode = Number(codeMatch[1]);\n    }\n  }\n  const summary = (parts[0] || \"\").slice(0, 300);\n  return {\n    statusCode: statusCode,\n    message: upstreamMessage || summary || \"The Orchestrator request failed.\",\n    errorCode: upstreamErrorCode\n  };",
+                                      "language": "javascript",
+                                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                                    }
+                                  },
+                                  "export": {
+                                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Web_Settings_Error\": $output } }"
+                                  },
+                                  "metadata": {
+                                    "activityType": "JsInvoke",
+                                    "displayName": "Record the upstream error",
+                                    "fullName": "JsInvoke"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "export": {
+                            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Web_Settings_Try\": $output } }"
+                          },
+                          "metadata": {
+                            "activityType": "TryCatch",
+                            "displayName": "Read the Orchestrator address safely",
+                            "fullName": "TryCatch"
+                          }
+                        }
+                      }
+                    ],
+                    "then": "exit"
+                  }
+                },
+                {
+                  "If_Ready#Else": {
+                    "do": [
+                      {
+                        "empty": {
+                          "set": "${null}"
+                        }
+                      }
+                    ],
+                    "then": "exit"
+                  }
+                }
+              ],
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Ready\": $output } }"
+              },
+              "metadata": {
+                "activityType": "If",
+                "displayName": "If the request is ready",
+                "fullName": "If"
+              }
+            }
+          },
+          {
+            "Build_Access_Links": {
+              "run": {
+                "script": {
+                  "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):\\/\\//gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \"://\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Builds the tool output from the two GETs. Never throws.\n// Inputs, from $context.outputs:\n//   Validate_Input       { ready: true, folderId } or { ready: false, error }\n//   Current_User_GET     { statusCode, content }   GetCurrentUser\n//   Current_User_Error   { statusCode, message, errorCode }   only when that call threw\n//   Web_Settings_GET     { statusCode, content }   GetWebSettings\n//   Web_Settings_Error   { statusCode, message, errorCode }   only when that call threw\n// Output: { Ok, RobotAccount, OrchestratorUrl, Links, Permissions, Error }.\n// Only Id, UserName and TenantId are read from the current user. The links are built from the\n// validated MonitoringUrl, whole-number ids and fixed paths only, so they are trusted and\n// are not defanged; every other string is.\nconst MAX_MESSAGE = 1000;\n// The README's setup step 3: what each tool needs, and at which scope.\nconst PERMISSIONS = [\n  { Tool: \"Get_Folders\", Permission: \"Units.View\", Scope: \"Tenant\" },\n  { Tool: \"Get_Folders\", Permission: \"SubFolders.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Folders\", Permission: \"Assignment to each folder to list\", Scope: \"Folder\" },\n  { Tool: \"Get_Processes\", Permission: \"Processes.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Packages\", Permission: \"Packages.View\", Scope: \"Tenant\" },\n  { Tool: \"Get_Jobs\", Permission: \"Jobs.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Job_Logs\", Permission: \"Logs.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Triggers\", Permission: \"Schedules.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Queues\", Permission: \"Queues.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Queue_Items\", Permission: \"Transactions.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Assets\", Permission: \"Assets.View\", Scope: \"Folder\" },\n  { Tool: \"Get_Machines\", Permission: \"Machines.View\", Scope: \"Tenant\" },\n  { Tool: \"Get_Robots\", Permission: \"Robots.View\", Scope: \"Tenant\" },\n  { Tool: \"Get_Sessions\", Permission: \"Robots.View\", Scope: \"Tenant\" },\n  { Tool: \"Get_Storage_Buckets\", Permission: \"Buckets.View\", Scope: \"Folder\" },\n  { Tool: \"All tools\", Permission: \"Connections.View\", Scope: \"Folder\" },\n  { Tool: \"All tools\", Permission: \"Jobs.Create\", Scope: \"Deployment folder only\" },\n  { Tool: \"SearchDocumentation\", Permission: \"MCPServers.View\", Scope: \"Deployment folder only\" }\n];\n// https://<host>[:port]/<org>/<tenant>/orchestrator_[/], and URL-safe characters only, so a\n// link can sit in a code span and in a browser address bar as it is.\nconst MONITORING_URL = /^https:\\/\\/[a-z0-9.-]+(:\\d+)?\\/[^/?#\\s]+\\/[^/?#\\s]+\\/orchestrator_\\/?$/i;\nconst URL_SAFE = /^[A-Za-z0-9._~%:\\/-]+$/;\n\nconst isObject = function (v) { return v !== null && typeof v === \"object\" && !Array.isArray(v); };\nconst parseJson = function (text) {\n  try { return { ok: true, value: JSON.parse(text) }; } catch (e) { return { ok: false, value: undefined }; }\n};\nconst toInt = function (v, fallback) {\n  const n = typeof v === \"number\" ? v : (typeof v === \"string\" && /^\\s*\\d{1,15}\\s*$/.test(v) ? Number(v) : NaN);\n  return Number.isSafeInteger(n) && n >= 0 ? n : fallback;\n};\nconst text = function (v) {\n  const s = typeof v === \"string\" ? v.trim() : \"\";\n  return s.length > MAX_MESSAGE ? s.slice(0, MAX_MESSAGE) + \"...\" : s;\n};\nconst output = function (ok, robot, base, links, error) {\n  return { Ok: ok, RobotAccount: robot, OrchestratorUrl: base, Links: links, Permissions: defang(PERMISSIONS), Error: error };\n};\nconst failure = function (code, message, hint, robot) {\n  return output(false, robot || null, null, null, { Code: code, Message: defang(message), Hint: defang(hint || \"\") });\n};\n// The same upstream error shape and hints as the Get tools (tools/shape.js).\nconst upstreamHint = function (status) {\n  if (status === 400) return \"Orchestrator refused the request. Report it; retrying will not help.\";\n  if (status === 401) return \"The connection to Orchestrator was not accepted. Report it; retrying will not help.\";\n  if (status === 403) return \"The tool's robot account lacks a permission to read its own user or the tenant's web settings. Report it; retrying will not help.\";\n  if (status === 404) return \"Orchestrator did not find the endpoint. Report it; retrying will not help.\";\n  if (status === 429) return \"Orchestrator is rate limiting requests. Wait a minute and try again later.\";\n  if (status >= 500) return \"Orchestrator had a server error. Try again later; report it if it persists.\";\n  return \"The request to Orchestrator did not complete. Try again later; report it if it persists.\";\n};\nconst upstream = function (statusRaw, message, errorCode) {\n  const status = toInt(statusRaw, 0);\n  const code = status > 0 ? \"UPSTREAM_\" + status : \"UPSTREAM_ERROR\";\n  let msg = text(message);\n  if (/^<(!doctype|html)/i.test(msg)) msg = \"\";\n  if (!msg) msg = status > 0 ? \"Orchestrator returned HTTP \" + status + \".\" : \"The request to Orchestrator failed.\";\n  if (errorCode !== undefined && errorCode !== null && errorCode !== \"\" && errorCode !== 0) {\n    msg += \" (Orchestrator error code \" + text(String(errorCode)) + \")\";\n  }\n  return failure(code, msg, upstreamHint(status));\n};\nconst unexpected = function (what) {\n  return failure(\"UPSTREAM_UNEXPECTED\", \"Orchestrator answered \" + what + \" with content this tool cannot read.\",\n    \"Try again later; report it if it persists.\");\n};\n// One GET's JSON object, or { error: <tool output> }.\nconst read = function (get, thrown, what) {\n  if (isObject(thrown)) return { error: upstream(thrown.statusCode, thrown.message, thrown.errorCode) };\n  if (!isObject(get)) return { error: upstream(0, \"\", null) };\n  const status = get.statusCode === undefined || get.statusCode === null ? 200 : toInt(get.statusCode, 0);\n  let content = get.content;\n  if (typeof content === \"string\") { const parsed = parseJson(content); content = parsed.ok ? parsed.value : content; }\n  if (status < 200 || status > 299) {\n    return { error: upstream(status, isObject(content) ? content.message : \"\", isObject(content) ? content.errorCode : null) };\n  }\n  return isObject(content) ? { value: content } : { error: unexpected(what) };\n};\n// MonitoringUrl from { Keys: [...], Values: [...] } or { value: [{ Name, Value }] }.\nconst monitoringUrl = function (settings) {\n  if (Array.isArray(settings.Keys) && Array.isArray(settings.Values)) {\n    const i = settings.Keys.indexOf(\"MonitoringUrl\");\n    if (i !== -1) return settings.Values[i];\n  }\n  if (Array.isArray(settings.value)) {\n    for (let i = 0; i < settings.value.length; i++) {\n      const row = settings.value[i];\n      if (isObject(row) && row.Name === \"MonitoringUrl\") return row.Value;\n    }\n  }\n  return undefined;\n};\n\nconst run = function () {\n  const outputs = typeof $context !== \"undefined\" && $context && isObject($context.outputs) ? $context.outputs : {};\n  const validate = outputs.Validate_Input;\n  if (!isObject(validate) || validate.ready !== true) {\n    const e = isObject(validate) && isObject(validate.error) ? validate.error : null;\n    if (e && typeof e.code === \"string\") return failure(e.code, String(e.message || \"\"), String(e.hint || \"\"));\n    return failure(\"INTERNAL_ERROR\", \"The request check did not produce a result.\", \"Report it; retrying will not help.\");\n  }\n  const folderId = validate.folderId === null || validate.folderId === undefined ? null : toInt(validate.folderId, null);\n\n  const user = read(outputs.Current_User_GET, outputs.Current_User_Error, \"GetCurrentUser\");\n  if (user.error) return user.error;\n  const id = toInt(user.value.Id, null);\n  const tenantId = toInt(user.value.TenantId, null);\n  if (!(id >= 1) || !(tenantId >= 1)) return unexpected(\"GetCurrentUser\");\n  const robot = { Id: id, UserName: defang(text(user.value.UserName)) };\n\n  const settings = read(outputs.Web_Settings_GET, outputs.Web_Settings_Error, \"GetWebSettings\");\n  if (settings.error) return settings.error;\n  const raw = monitoringUrl(settings.value);\n  const url = typeof raw === \"string\" ? raw.trim() : \"\";\n  if (!MONITORING_URL.test(url) || !URL_SAFE.test(url)) {\n    return failure(\"NO_ORCHESTRATOR_URL\", \"Orchestrator did not give a usable address for its own pages.\",\n      \"Give no links. Name the pages instead: in Orchestrator, Tenant > Folders (open the folder, then its access settings) for Folder-scope permissions and folder assignment, and Tenant > Manage Access for Tenant-scope roles. Name the robot account and the permission.\",\n      robot);\n  }\n  const at = url.indexOf(\"/\", \"https://\".length);\n  const base = url.slice(0, at).toLowerCase() + url.slice(at).replace(/\\/+$/, \"\") + \"/\";\n  const tid = \"?tid=\" + tenantId;\n  const links = {\n    Folders: base + \"folders\" + tid,\n    Roles: base + \"manage-access/roles\" + tid,\n    TenantAccess: base + \"manage-access/assign-roles/\" + id + \"/edit-robot-account\" + tid\n  };\n  if (folderId !== null) {\n    links.FolderAccess = base + \"folder/users\" + tid + \"&fid=\" + folderId;\n    links.AddToFolder = base + \"folder/users/assign\" + tid + \"&fid=\" + folderId;\n  }\n  return output(true, robot, base, links, null);\n};\n\ntry {\n  return run();\n} catch (e) {\n  return failure(\"INTERNAL_ERROR\", \"The tool could not build the access links.\", \"Report it; retrying will not help.\");\n}",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                }
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Build_Access_Links\": $output } }"
+              },
+              "metadata": {
+                "activityType": "JsInvoke",
+                "displayName": "Build the access links",
+                "fullName": "JsInvoke"
+              }
+            }
+          },
+          {
+            "Response": {
+              "response": "${$context.outputs.Build_Access_Links}",
+              "markJobAsFailed": false,
+              "then": "end",
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response\": $output } }"
+              },
+              "metadata": {
+                "activityType": "Response",
+                "displayName": "Response",
+                "fullName": "Response"
+              }
+            }
+          }
+        ],
+        "metadata": {
+          "activityType": "Sequence",
+          "displayName": "Sequence",
+          "fullName": "Sequence"
+        }
+      }
+    }
+  ],
+  "evaluate": {
+    "mode": "strict",
+    "language": "javascript"
+  }
+}

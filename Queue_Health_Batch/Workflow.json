@@ -1,0 +1,830 @@
+{
+ "document": {
+  "dsl": "1.0.0",
+  "name": "Workflow",
+  "version": "0.0.1",
+  "namespace": "default",
+  "metadata": {
+   "variables": []
+  }
+ },
+ "httpRetryConfig": {
+  "maxRetries": 3,
+  "delayMs": 1000,
+  "networkErrors": true,
+  "statusCodes": [
+   408,
+   429,
+   500,
+   502,
+   503,
+   504
+  ],
+  "backoff": {
+   "strategy": "linear",
+   "maxDelayMs": 120000
+  },
+  "respectRetryAfter": true
+ },
+ "input": {
+  "schema": {
+   "format": "json",
+   "document": {
+    "type": "object",
+    "title": "Inputs",
+    "properties": {
+     "LookbackDays": {
+      "type": "integer",
+      "title": "Lookback days",
+      "description": "Age of queue items considered. Defaults to 7.",
+      "default": 7
+     },
+     "To": {
+      "type": "string",
+      "title": "Window end",
+      "description": "Optional ISO-8601 UTC end of the window. Defaults to now."
+     },
+     "StuckHours": {
+      "type": "integer",
+      "title": "Stuck hours",
+      "description": "How long an In Progress item may run before it is called stuck, when the queue has no SLA configured. Defaults to 24.",
+      "default": 24
+     },
+     "BacklogAgeHours": {
+      "type": "integer",
+      "title": "Backlog age hours",
+      "description": "Age of the oldest New item that makes a backlog stale. Defaults to 24.",
+      "default": 24
+     },
+     "PageSize": {
+      "type": "integer",
+      "title": "Page size",
+      "description": "Rows per page for queue definitions. Defaults to 200.",
+      "default": 200
+     },
+     "ItemPageSize": {
+      "type": "integer",
+      "title": "Item page size",
+      "description": "Rows per page for queue items. Orchestrator rejects more than 100. Defaults to 100.",
+      "default": 100
+     },
+     "MaxPages": {
+      "type": "integer",
+      "title": "Maximum pages",
+      "description": "Page ceiling per paged phase. Defaults to 50.",
+      "default": 50
+     },
+     "MaxQueues": {
+      "type": "integer",
+      "title": "Maximum queues",
+      "description": "Queue ceiling. Defaults to 200.",
+      "default": 200
+     },
+     "MaxItems": {
+      "type": "integer",
+      "title": "Maximum items",
+      "description": "Item ceiling across the sweep. Defaults to 20000.",
+      "default": 20000
+     },
+     "MaxRuntimeSeconds": {
+      "type": "integer",
+      "title": "Maximum runtime",
+      "description": "Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.",
+      "default": 300
+     },
+     "MaxRows": {
+      "type": "integer",
+      "title": "Maximum rows",
+      "description": "Queue rows and exception rows returned. Defaults to 50.",
+      "default": 50
+     },
+     "MaxSamples": {
+      "type": "integer",
+      "title": "Maximum samples",
+      "description": "Item references sampled per queue. Defaults to 5.",
+      "default": 5
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  }
+ },
+ "output": {
+  "schema": {
+   "format": "json",
+   "document": {
+    "type": "object",
+    "title": "Outputs",
+    "properties": {
+     "Succeeded": {
+      "type": "boolean",
+      "description": "True when every queue was swept without error."
+     },
+     "Window": {
+      "type": "object",
+      "description": "The item window actually analysed.",
+      "additionalProperties": true
+     },
+     "Totals": {
+      "type": "object",
+      "description": "Queues discovered and swept, items scanned, and estate-wide counts per finding.",
+      "additionalProperties": true
+     },
+     "Queues": {
+      "type": "array",
+      "description": "Queues needing attention, ranked, each with its reasons, backlog age, stuck and abandoned counts and top exception.",
+      "items": {
+       "type": "object",
+       "additionalProperties": true
+      }
+     },
+     "Exceptions": {
+      "type": "array",
+      "description": "Estate-wide processing-exception signatures ranked by frequency.",
+      "items": {
+       "type": "object",
+       "additionalProperties": true
+      }
+     },
+     "Coverage": {
+      "type": "object",
+      "description": "Completeness, queues swept versus discovered, deliberately excluded statuses, ceilings and per-queue errors.",
+      "additionalProperties": true
+     },
+     "Error": {
+      "type": "object",
+      "description": "Structured error when the scan could not run.",
+      "additionalProperties": true
+     }
+    }
+   }
+  }
+ },
+ "do": [
+  {
+   "Sequence_1": {
+    "do": [
+     {
+      "WorkflowStart": {
+       "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+       "output": {
+        "as": "${$input}"
+       },
+       "export": {
+        "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+       },
+       "metadata": {
+        "activityType": "Assign",
+        "displayName": "Workflow start",
+        "fullName": "Assign",
+        "isTransparent": true
+       }
+      }
+     },
+     {
+      "Queue_Scan_Try_Catch": {
+       "try": [
+        {
+         "Initialize_Queue_Scan": {
+          "run": {
+           "script": {
+            "code": "// Studio Web types $workflow.input from the input schema joined with $input; reading it\n  // through this keeps the input reads below from being flagged.\n  const untyped = function (value) { return value; };\n  const input = untyped($workflow.input ?? $input ?? {});\n  const text = value => value === undefined || value === null ? \"\" : String(value).trim();\n  const issues = [];\n  const intInput = (name, fallback, low, high) => {\n    const raw = input[name];\n    if (raw === undefined || raw === null || text(raw) === \"\") return fallback;\n    const parsed = Number(raw);\n    if (!Number.isInteger(parsed) || parsed < low || parsed > high) {\n      issues.push({ code: \"INVALID_\" + name.toUpperCase(),\n        message: name + \" must be an integer between \" + low + \" and \" + high + \".\" });\n      return fallback;\n    }\n    return parsed;\n  };\n\n  const isoPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,7})?Z$/;\n  const nowMs = Date.now();\n  let toIso = text(input.To);\n  if (toIso && !isoPattern.test(toIso)) {\n    issues.push({ code: \"INVALID_TO\", message: \"To must be an ISO-8601 UTC timestamp.\" });\n    toIso = \"\";\n  }\n  const toMs = toIso ? Date.parse(toIso) : nowMs;\n  const lookbackDays = intInput(\"LookbackDays\", 7, 1, 365);\n  const iso = ms => new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n\n  const config = {\n    from: iso(toMs - lookbackDays * 86400000),\n    to: iso(toMs),\n    nowMs: toMs,\n    lookbackDays,\n    stuckHours: intInput(\"StuckHours\", 24, 1, 8760),\n    backlogAgeHours: intInput(\"BacklogAgeHours\", 24, 1, 8760),\n    pageSize: intInput(\"PageSize\", 200, 1, 1000),\n    // /odata/QueueItems rejects $top above 100 with errorCode 1009, unlike\n    // Jobs, Folders, ProcessSchedules and QueueDefinitions.\n    itemPageSize: Math.min(intInput(\"ItemPageSize\", 100, 1, 100), 100),\n    maxPages: intInput(\"MaxPages\", 50, 1, 500),\n    maxQueues: intInput(\"MaxQueues\", 200, 1, 2000),\n    maxItems: intInput(\"MaxItems\", 20000, 1, 200000),\n    // Serverless API workflow jobs are stopped at 600 s, so the ceiling stays well under it.\n    maxRuntimeSeconds: intInput(\"MaxRuntimeSeconds\", 300, 10, 480),\n    maxRows: intInput(\"MaxRows\", 50, 1, 500),\n    maxSamples: intInput(\"MaxSamples\", 5, 1, 50)\n  };\n\n  if (issues.length) {\n    throw new Error(\"INPUT_ERROR:\" + encodeURIComponent(JSON.stringify({\n      statusCode: 0, issues, context: { window: config.from + \"/\" + config.to }\n    })) + \":INPUT_END\");\n  }\n\n  return {\n    config,\n    startedAtMs: nowMs,\n    queues: [],\n    queueIndex: 0,\n    stats: {},\n    counts: { itemsScanned: 0 },\n    // queueRetry / itemRetry: the last request of that phase got HTTP 429 and is retried\n    // once after a wait; retries counts them.\n    paging: { queueSkip: 0, queuePages: 0, queueLast: 0, itemSkip: 0, itemPages: 0, itemLast: 0,\n              queueRetry: false, itemRetry: false, retries: 0 },\n    phases: { queuesDone: false, itemsDone: false },\n    errors: [],\n    ceiling: \"\"\n  };",
+            "language": "javascript",
+            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+           }
+          },
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Initialize_Queue_Scan\": $output } }"
+          },
+          "metadata": {
+           "activityType": "JsInvoke",
+           "displayName": "Validate inputs and open the window",
+           "fullName": "JsInvoke"
+          }
+         }
+        },
+        {
+         "Do_While_Queue_Pages": {
+          "for": {
+           "in": "${ [1] }"
+          },
+          "doWhile": "${!Boolean($context.outputs?.[\"Queue_State\"]?.phases?.queuesDone)}",
+          "do": [
+           {
+            "Do_While_Queue_Pages#Body": {
+             "do": [
+              {
+               "Prepare_Queue_Pages": {
+                "run": {
+                 "script": {
+                  "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  // QueueDefinitions is tenant-wide and already carries OrganizationUnitId, so the\n  // item sweep needs no separate folder discovery pass.\n  return {\n    // True when the last request was rate limited: the workflow waits before this retry.\n    retryWait: Boolean(state.paging?.queueRetry),\n    endpoint: \"/odata/QueueDefinitions\",\n    headers: {},\n    query: {\n      \"$select\": \"Id,Name,OrganizationUnitId,OrganizationUnitFullyQualifiedName,SlaInMinutes,RiskSlaInMinutes,MaxNumberOfRetries,AcceptAutomaticallyRetry\",\n      \"$orderby\": \"Id asc\",\n      \"$top\": String(state.config?.pageSize ?? 200),\n      \"$skip\": String(state.paging?.queueSkip ?? 0),\n      \"$count\": \"true\"\n    }\n  };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Queue_Pages\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Build the queue definitions request",
+                 "fullName": "JsInvoke"
+                }
+               }
+              },
+              {
+               "If_Queue_Pages_Retry#Wrapper": {
+                "do": [
+                 {
+                  "If_Queue_Pages_Retry": {
+                   "switch": [
+                    {
+                     "case": {
+                      "when": "${Boolean($context.outputs?.Prepare_Queue_Pages?.retryWait)}",
+                      "then": "If_Queue_Pages_Retry#Then"
+                     }
+                    },
+                    {
+                     "default": {
+                      "then": "If_Queue_Pages_Retry#Else"
+                     }
+                    }
+                   ],
+                   "metadata": {
+                    "displayName": "If the last request was rate limited"
+                   }
+                  }
+                 },
+                 {
+                  "If_Queue_Pages_Retry#Then": {
+                   "do": [
+                    {
+                     "Wait_Queue_Pages_Retry": {
+                      "wait": {
+                       "minutes": 0,
+                       "seconds": 30,
+                       "milliseconds": 0
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Queue_Pages_Retry\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "Wait",
+                       "displayName": "Wait 30 seconds before the one retry after HTTP 429",
+                       "fullName": "Wait"
+                      }
+                     }
+                    }
+                   ],
+                   "then": "exit"
+                  }
+                 },
+                 {
+                  "If_Queue_Pages_Retry#Else": {
+                   "do": [
+                    {
+                     "Wait_Queue_Pages_Pace": {
+                      "wait": {
+                       "minutes": 0,
+                       "seconds": 0,
+                       "milliseconds": 750
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Queue_Pages_Pace\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "Wait",
+                       "displayName": "Pace requests to about 80 a minute",
+                       "fullName": "Wait"
+                      }
+                     }
+                    }
+                   ],
+                   "then": "exit"
+                  }
+                 }
+                ],
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Queue_Pages_Retry\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "If",
+                 "displayName": "If the last request was rate limited",
+                 "fullName": "If"
+                }
+               }
+              },
+              {
+               "Queue_Pages_Try_Catch": {
+                "try": [
+                 {
+                  "Queue_Pages_Request": {
+                   "call": "UiPath.IntSvc",
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_Pages_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"Queue_Pages_Response\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                   },
+                   "with": {
+                    "connector": "uipath-uipath-orchestrator",
+                    "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                    "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                    "proxyToVendorAPI": true,
+                    "method": "POST",
+                    "endpoint": "/http-request",
+                    "headers": {
+                     "Content-Type": "application/json"
+                    },
+                    "bodyParameters": {
+                     "method": "GET",
+                     "url": "${String($context.outputs?.Prepare_Queue_Pages?.endpoint ?? '')}",
+                     "headers": "${$context.outputs?.Prepare_Queue_Pages?.headers ?? {}}",
+                     "query": "${$context.outputs?.Prepare_Queue_Pages?.query ?? {}}"
+                    }
+                   },
+                   "metadata": {
+                    "activityType": "Connector",
+                    "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                    "displayName": "Orchestrator queue definitions",
+                    "fullName": "Connector",
+                    "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                    "assemblyQualifiedName": "Connector"
+                   }
+                  }
+                 },
+                 {
+                  "Accumulate_Queue_Pages": {
+                   "run": {
+                    "script": {
+                     "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const source = untyped($context.outputs?.[\"Queue_Pages_Response\"] ?? {});\n  const statusCode = Number(source?.statusCode ?? 0) || 0;\n  const parse = value => typeof value === \"object\" && value !== null ? value : (() => {\n    try { return JSON.parse(String(value)); } catch { return {}; }\n  })();\n  const content = parse(source?.content);\n  const rows = Array.isArray(content?.value) ? content.value : [];\n  if (statusCode < 200 || statusCode >= 300) {\n    // HTTP 429: wait and retry the same page once; a second 429 ends the scan.\n    if (statusCode === 429 && !state.paging?.queueRetry) {\n      return { ...state, paging: { ...(state.paging ?? {}), queueRetry: true, retries: (state.paging?.retries ?? 0) + 1, queueLast: 0 } };\n    }\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"queues\", statusCode, code: statusCode === 429 ? \"RATE_LIMITED\" : \"QUEUES_PAGE_FAILED\",\n        message: \"Orchestrator returned status \" + statusCode + (statusCode === 429 ? \" again after one retry.\" : \".\") }],\n      paging: { ...(state.paging ?? {}), queueRetry: false },\n      phases: { ...(state.phases ?? {}), queuesDone: true, itemsDone: true },\n      ceiling: state.ceiling || (statusCode === 429 ? \"rate_limited\" : \"page_error\")\n    };\n  }\n  const queues = [...(state.queues ?? []), ...rows.map(row => ({\n    id: row?.Id,\n    name: String(row?.Name ?? \"\"),\n    folderId: row?.OrganizationUnitId,\n    folder: String(row?.OrganizationUnitFullyQualifiedName ?? \"\"),\n    slaMinutes: Number(row?.SlaInMinutes ?? 0) || 0,\n    riskSlaMinutes: Number(row?.RiskSlaInMinutes ?? 0) || 0,\n    maxRetries: Number(row?.MaxNumberOfRetries ?? 0) || 0\n  })).filter(queue => Number.isInteger(queue.id))];\n  return { ...state, queues, paging: { ...(state.paging ?? {}), queueRetry: false, queueLast: rows.length } };",
+                     "language": "javascript",
+                     "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                    }
+                   },
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_State\": $output } }"
+                   },
+                   "metadata": {
+                    "activityType": "JsInvoke",
+                    "displayName": "Fold queue definitions into queue state",
+                    "fullName": "JsInvoke"
+                   }
+                  }
+                 }
+                ],
+                "catch": {
+                 "as": "workflowError",
+                 "do": [
+                  {
+                   "Record_Queue_Pages_Error": {
+                    "run": {
+                     "script": {
+                      "code": "// Studio Web types each step's output from the step that wrote it; reading it\n  // through this keeps those inferred types from flagging the property reads below.\n  const untyped = function (value) { return value; };\n  const state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const statusCode = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status]\n    .map(candidate => Number(candidate))\n    .find(candidate => Number.isInteger(candidate) && candidate >= 0 && candidate <= 599) ?? 0;\n  // HTTP 429: wait and retry the same page once (the workflow waits before the retry).\n  if (statusCode === 429 && !state.paging?.queueRetry) {\n    return { ...state, paging: { ...(state.paging ?? {}), queueRetry: true, retries: (state.paging?.retries ?? 0) + 1, queueLast: 0 } };\n  }\n  const limited = statusCode === 429;\n  return {\n    ...state,\n    errors: [...(state.errors ?? []), {\n      phase: \"Queue_Pages\", statusCode, code: limited ? \"RATE_LIMITED\" : \"QUEUE_SCAN_PAGE_FAILED\",\n      message: (limited ? \"Rate limited again after one retry: \" : \"\") +\n        (text(error?.title || error?.detail || error?.message).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").slice(0, 300) || \"A queue scan request failed.\")\n    }],\n    paging: { ...(state.paging ?? {}), queueRetry: false },\n    phases: { ...(state.phases ?? {}), queuesDone: true, itemsDone: true },\n    ceiling: state.ceiling || (limited ? \"rate_limited\" : \"page_error\")\n  };",
+                      "language": "javascript",
+                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                     }
+                    },
+                    "export": {
+                     "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_State\": $output } }"
+                    },
+                    "metadata": {
+                     "activityType": "JsInvoke",
+                     "displayName": "Record a queue definitions failure",
+                     "fullName": "JsInvoke"
+                    }
+                   }
+                  }
+                 ]
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_Pages_Try_Catch\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "TryCatch",
+                 "displayName": "Fetch queue definitions safely",
+                 "fullName": "TryCatch"
+                }
+               }
+              },
+              {
+               "Queue_Pages_Iteration": {
+                "run": {
+                 "script": {
+                  "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const paging = state.paging ?? {};\n  if (state.phases?.queuesDone) return state;\n  // Matches the Wait_Queue_Pages_Retry task in Workflow.json.\n  const RETRY_WAIT_SECONDS = 30;\n  // A rate-limited page is retried once, after the wait, without advancing; when the\n  // wait would cross the runtime ceiling, the scan stops instead.\n  if (paging.queueRetry) {\n    const waited = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000 + RETRY_WAIT_SECONDS;\n    if (waited < (config.maxRuntimeSeconds ?? 300)) return state;\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"queues\", statusCode: 429, code: \"RATE_LIMITED\",\n        message: \"Orchestrator rate limited the queue list and the retry would cross the runtime ceiling.\" }],\n      ceiling: state.ceiling || \"rate_limited\",\n      paging: { ...paging, queueRetry: false },\n      phases: { ...(state.phases ?? {}), queuesDone: true, itemsDone: true }\n    };\n  }\n  const pages = (paging.queuePages ?? 0) + 1;\n  const last = paging.queueLast ?? 0;\n  const elapsed = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000;\n  let done = last < (config.pageSize ?? 200);\n  let ceiling = state.ceiling || \"\";\n  if (!done && pages >= (config.maxPages ?? 50)) { done = true; ceiling = ceiling || \"max_pages\"; }\n  if (!done && (state.queues ?? []).length >= (config.maxQueues ?? 200)) { done = true; ceiling = ceiling || \"max_queues\"; }\n  if (!done && elapsed >= (config.maxRuntimeSeconds ?? 300)) { done = true; ceiling = ceiling || \"max_runtime\"; }\n  return {\n    ...state, ceiling,\n    paging: { ...paging, queuePages: pages, queueSkip: (paging.queueSkip ?? 0) + last },\n    phases: { ...(state.phases ?? {}), queuesDone: done }\n  };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_State\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Advance queue definitions paging",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "export": {
+              "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Queue_Pages\": { iterations: (($context?.outputs?.Do_While_Queue_Pages?.iterations ?? 0) + 1) } } }"
+             }
+            }
+           }
+          ],
+          "output": {
+           "as": "${$context.outputs.Do_While_Queue_Pages}"
+          },
+          "metadata": {
+           "activityType": "DoWhile",
+           "displayName": "Collect queue definitions",
+           "fullName": "DoWhile"
+          }
+         }
+        },
+        {
+         "If_Queues_Found#Wrapper": {
+          "do": [
+           {
+            "If_Queues_Found": {
+             "switch": [
+              {
+               "case": {
+                "when": "${Boolean(($context.outputs?.[\"Queue_State\"]?.queues ?? []).length > 0 && !$context.outputs?.[\"Queue_State\"]?.phases?.itemsDone)}",
+                "then": "If_Queues_Found#Then"
+               }
+              },
+              {
+               "default": {
+                "then": "If_Queues_Found#Else"
+               }
+              }
+             ],
+             "metadata": {
+              "displayName": "If any queue is left to sweep"
+             }
+            }
+           },
+           {
+            "If_Queues_Found#Then": {
+             "do": [
+              {
+               "Do_While_Queue_Items": {
+                "for": {
+                 "in": "${ [1] }"
+                },
+                "doWhile": "${!Boolean($context.outputs?.[\"Queue_State\"]?.phases?.itemsDone)}",
+                "do": [
+                 {
+                  "Do_While_Queue_Items#Body": {
+                   "do": [
+                    {
+                     "Prepare_Queue_Items": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const queue = (state.queues ?? [])[state.queueIndex ?? 0] ?? { id: 0, folderId: 0 };\n  // Successful and Deleted items are excluded deliberately: they are the bulk of a\n  // busy queue and none of the findings depend on them. The exclusion is reported.\n  const actionable = \"(Status eq 'New' or Status eq 'InProgress' or Status eq 'Failed' or Status eq 'Abandoned' or Status eq 'Retried')\";\n  return {\n    // True when the last request was rate limited: the workflow waits before this retry.\n    retryWait: Boolean(state.paging?.itemRetry),\n    endpoint: \"/odata/QueueItems\",\n    headers: { \"X-UIPATH-OrganizationUnitId\": String(queue.folderId ?? 0) },\n    query: {\n      \"$select\": \"Id,Reference,Status,CreationTime,StartProcessing,EndProcessing,DueDate,RiskSlaDate,RetryNumber,ProcessingException,ProcessingExceptionType,QueueDefinitionId\",\n      \"$filter\": \"QueueDefinitionId eq \" + String(queue.id ?? 0) + \" and \" + actionable,\n      // CreationTime is not filterable/sortable on /odata/QueueItems (400 Invalid\n      // OData query options); the window is applied client-side in the accumulator\n      // and paging orders by Id, which is monotonic with creation.\n      \"$orderby\": \"Id asc\",\n      \"$top\": String(config.itemPageSize ?? 100),\n      \"$skip\": String(state.paging?.itemSkip ?? 0),\n      \"$count\": \"true\"\n    }\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Queue_Items\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Build the queue items request",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    },
+                    {
+                     "If_Queue_Items_Retry#Wrapper": {
+                      "do": [
+                       {
+                        "If_Queue_Items_Retry": {
+                         "switch": [
+                          {
+                           "case": {
+                            "when": "${Boolean($context.outputs?.Prepare_Queue_Items?.retryWait)}",
+                            "then": "If_Queue_Items_Retry#Then"
+                           }
+                          },
+                          {
+                           "default": {
+                            "then": "If_Queue_Items_Retry#Else"
+                           }
+                          }
+                         ],
+                         "metadata": {
+                          "displayName": "If the last request was rate limited"
+                         }
+                        }
+                       },
+                       {
+                        "If_Queue_Items_Retry#Then": {
+                         "do": [
+                          {
+                           "Wait_Queue_Items_Retry": {
+                            "wait": {
+                             "minutes": 0,
+                             "seconds": 30,
+                             "milliseconds": 0
+                            },
+                            "export": {
+                             "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Queue_Items_Retry\": $output } }"
+                            },
+                            "metadata": {
+                             "activityType": "Wait",
+                             "displayName": "Wait 30 seconds before the one retry after HTTP 429",
+                             "fullName": "Wait"
+                            }
+                           }
+                          }
+                         ],
+                         "then": "exit"
+                        }
+                       },
+                       {
+                        "If_Queue_Items_Retry#Else": {
+                         "do": [
+                          {
+                           "Wait_Queue_Items_Pace": {
+                            "wait": {
+                             "minutes": 0,
+                             "seconds": 0,
+                             "milliseconds": 750
+                            },
+                            "export": {
+                             "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Queue_Items_Pace\": $output } }"
+                            },
+                            "metadata": {
+                             "activityType": "Wait",
+                             "displayName": "Pace requests to about 80 a minute",
+                             "fullName": "Wait"
+                            }
+                           }
+                          }
+                         ],
+                         "then": "exit"
+                        }
+                       }
+                      ],
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Queue_Items_Retry\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "If",
+                       "displayName": "If the last request was rate limited",
+                       "fullName": "If"
+                      }
+                     }
+                    },
+                    {
+                     "Queue_Items_Try_Catch": {
+                      "try": [
+                       {
+                        "Queue_Items_Request": {
+                         "call": "UiPath.IntSvc",
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_Items_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"Queue_Items_Response\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                         },
+                         "with": {
+                          "connector": "uipath-uipath-orchestrator",
+                          "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "proxyToVendorAPI": true,
+                          "method": "POST",
+                          "endpoint": "/http-request",
+                          "headers": {
+                           "Content-Type": "application/json"
+                          },
+                          "bodyParameters": {
+                           "method": "GET",
+                           "url": "${String($context.outputs?.Prepare_Queue_Items?.endpoint ?? '')}",
+                           "headers": "${$context.outputs?.Prepare_Queue_Items?.headers ?? {}}",
+                           "query": "${$context.outputs?.Prepare_Queue_Items?.query ?? {}}"
+                          }
+                         },
+                         "metadata": {
+                          "activityType": "Connector",
+                          "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                          "displayName": "Orchestrator queue items",
+                          "fullName": "Connector",
+                          "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                          "assemblyQualifiedName": "Connector"
+                         }
+                        }
+                       },
+                       {
+                        "Accumulate_Queue_Items": {
+                         "run": {
+                          "script": {
+                           "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const source = untyped($context.outputs?.[\"Queue_Items_Response\"] ?? {});\n  const config = state.config ?? {};\n  const queue = (state.queues ?? [])[state.queueIndex ?? 0] ?? { id: 0 };\n  const statusCode = Number(source?.statusCode ?? 0) || 0;\n  const parse = value => typeof value === \"object\" && value !== null ? value : (() => {\n    try { return JSON.parse(String(value)); } catch { return {}; }\n  })();\n  const content = parse(source?.content);\n  const allRows = Array.isArray(content?.value) ? content.value : [];\n  // Client-side window: /odata/QueueItems rejects CreationTime in $filter, so the\n  // lookback is enforced here. Rows are already status-pruned server-side.\n  const fromMs = Date.parse(config.from ?? \"\") || 0;\n  const rows = allRows.filter(r => (Date.parse(r?.CreationTime ?? \"\") || 0) >= fromMs);\n\n  // HTTP 429: wait and retry the same page once; a second 429 ends the sweep, since every\n  // further request would be limited the same way.\n  if (statusCode === 429 && !state.paging?.itemRetry) {\n    return { ...state, paging: { ...(state.paging ?? {}), itemRetry: true, retries: (state.paging?.retries ?? 0) + 1, itemLast: 0 } };\n  }\n  if (statusCode === 429) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"items\", queue: queue.name, folder: queue.folder, statusCode,\n        code: \"RATE_LIMITED\", message: \"Queue scan returned status 429 again after one retry.\" }],\n      paging: { ...(state.paging ?? {}), itemRetry: false, itemLast: 0 },\n      phases: { ...(state.phases ?? {}), queuesDone: true, itemsDone: true },\n      ceiling: state.ceiling || \"rate_limited\"\n    };\n  }\n  // One unreadable queue is recorded and skipped rather than ending the sweep.\n  if (statusCode < 200 || statusCode >= 300) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"items\", queue: queue.name, folder: queue.folder, statusCode,\n        code: \"QUEUE_ITEMS_FAILED\", message: \"Queue scan returned status \" + statusCode + \".\" }],\n      queueFailed: true,\n      paging: { ...(state.paging ?? {}), itemRetry: false, itemLast: 0 }\n    };\n  }\n\n  const clean = value => String(value ?? \"\").replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").replace(/\\s+/g, \" \").trim();\n  const fingerprint = raw => {\n    const stripped = clean(raw).replace(/<\\/?[A-Za-z][^>]{0,200}>/g, \" \").replace(/\\s+/g, \" \").trim();\n    return stripped\n      .replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, \"<guid>\")\n      .replace(/https?:\\/\\/[^\\s\"'<>]+/g, \"<url>\")\n      .replace(/\\b\\d+\\b/g, \"<n>\")\n      .trim()\n      .slice(0, 160);\n  };\n\n  const nowMs = config.nowMs ?? Date.now();\n  const stats = { ...(state.stats ?? {}) };\n  const key = String(queue.id);\n  const bucket = stats[key] ?? {\n    byStatus: {}, stuck: 0, abandoned: 0, failed: 0, retryExhausted: 0, slaBreached: 0,\n    oldestNew: \"\", exceptions: {}, samples: []\n  };\n\n  for (const row of rows) {\n    const status = String(row?.Status ?? \"Unknown\");\n    bucket.byStatus[status] = (bucket.byStatus[status] ?? 0) + 1;\n    const created = String(row?.CreationTime ?? \"\");\n\n    if (status === \"New\") {\n      if (created && (!bucket.oldestNew || created < bucket.oldestNew)) bucket.oldestNew = created;\n    }\n    if (status === \"InProgress\") {\n      const startedMs = row?.StartProcessing ? Date.parse(row.StartProcessing) : 0;\n      // Live queues carry SlaInMinutes = 0, so age is the path that actually runs.\n      const limitMs = queue.slaMinutes > 0 ? queue.slaMinutes * 60000 : (config.stuckHours ?? 24) * 3600000;\n      if (startedMs && nowMs - startedMs > limitMs) {\n        bucket.stuck += 1;\n        if (bucket.samples.length < (config.maxSamples ?? 5)) {\n          bucket.samples.push({ reference: clean(row?.Reference).slice(0, 120), status, startedAt: String(row?.StartProcessing ?? \"\") });\n        }\n      }\n    }\n    if (status === \"Abandoned\") bucket.abandoned += 1;\n    if (status === \"Failed\" || status === \"Retried\") {\n      if (status === \"Failed\") bucket.failed += 1;\n      const retries = Number(row?.RetryNumber ?? 0) || 0;\n      if (queue.maxRetries > 0 && retries >= queue.maxRetries) bucket.retryExhausted += 1;\n      // ProcessingException is an object -- { Reason, Details, Type, ... } -- so\n      // stringifying it yields \"[object Object]\". Reason plus Details is the signal.\n      const raw = row?.ProcessingException;\n      const detail = raw && typeof raw === \"object\"\n        ? [raw.Reason, raw.Details].filter(Boolean).join(\" :: \")\n        : raw;\n      const type = clean(row?.ProcessingExceptionType || (raw && typeof raw === \"object\" ? raw.Type : \"\")) || \"Unknown\";\n      const signature = type + \" :: \" + (fingerprint(detail) || \"[no message]\");\n      bucket.exceptions[signature] = (bucket.exceptions[signature] ?? 0) + 1;\n    }\n    const due = row?.DueDate ? Date.parse(row.DueDate) : 0;\n    const risk = row?.RiskSlaDate ? Date.parse(row.RiskSlaDate) : 0;\n    if ((due && due < nowMs) || (risk && risk < nowMs)) {\n      if (status === \"New\" || status === \"InProgress\") bucket.slaBreached += 1;\n    }\n  }\n\n  stats[key] = bucket;\n  return {\n    ...state,\n    stats,\n    // Paging and the scan ceiling must count SERVER rows (allRows): under Id asc\n    // ordering the oldest items come first, so a page fully outside the window\n    // filters to zero — counting filtered rows would end the sweep prematurely.\n    counts: { itemsScanned: (state.counts?.itemsScanned ?? 0) + allRows.length },\n    paging: { ...(state.paging ?? {}), itemRetry: false, itemLast: allRows.length }\n  };",
+                           "language": "javascript",
+                           "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                          }
+                         },
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_State\": $output } }"
+                         },
+                         "metadata": {
+                          "activityType": "JsInvoke",
+                          "displayName": "Fold queue items into queue state",
+                          "fullName": "JsInvoke"
+                         }
+                        }
+                       }
+                      ],
+                      "catch": {
+                       "as": "workflowError",
+                       "do": [
+                        {
+                         "Record_Queue_Items_Error": {
+                          "run": {
+                           "script": {
+                            "code": "// Studio Web types each step's output from the step that wrote it; reading it\n  // through this keeps those inferred types from flagging the property reads below.\n  const untyped = function (value) { return value; };\n  const state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const queue = (state.queues ?? [])[state.queueIndex ?? 0] ?? { name: \"\", folder: \"\" };\n  const statusCode = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status]\n    .map(candidate => Number(candidate))\n    .find(candidate => Number.isInteger(candidate) && candidate >= 0 && candidate <= 599) ?? 0;\n  // The catch binding is ProblemDetails-shaped: title and detail, no message.\n  const message = text(error?.title || error?.detail || error?.message)\n    .replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").slice(0, 300) || \"A queue scan request failed.\";\n  const entry = { phase: \"Queue_Items\", queue: queue.name, folder: queue.folder, statusCode, code: \"QUEUE_SCAN_PAGE_FAILED\", message };\n  // HTTP 429: wait and retry the same page once (the workflow waits before the retry).\n  if (statusCode === 429 && !state.paging?.itemRetry) {\n    return { ...state, paging: { ...(state.paging ?? {}), itemRetry: true, retries: (state.paging?.retries ?? 0) + 1, itemLast: 0 } };\n  }\n  // A queue whose folder we cannot read (403, 404) is recorded and skipped: it reduces\n  // coverage, it does not end the sweep. An authentication failure, or a second 429 after\n  // the retry, ends it, since every further request would fail the same way.\n  if (statusCode === 401 || statusCode === 429) {\n    const limited = statusCode === 429;\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), limited ? { ...entry, code: \"RATE_LIMITED\", message: \"Rate limited again after one retry: \" + entry.message } : entry],\n      paging: { ...(state.paging ?? {}), itemRetry: false },\n      phases: { ...(state.phases ?? {}), queuesDone: true, itemsDone: true },\n      ceiling: state.ceiling || (limited ? \"rate_limited\" : \"page_error\")\n    };\n  }\n  return {\n    ...state,\n    errors: [...(state.errors ?? []), entry],\n    queueFailed: true,\n    paging: { ...(state.paging ?? {}), itemRetry: false, itemLast: 0 }\n  };",
+                            "language": "javascript",
+                            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                           }
+                          },
+                          "export": {
+                           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_State\": $output } }"
+                          },
+                          "metadata": {
+                           "activityType": "JsInvoke",
+                           "displayName": "Record a queue items failure",
+                           "fullName": "JsInvoke"
+                          }
+                         }
+                        }
+                       ]
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_Items_Try_Catch\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "TryCatch",
+                       "displayName": "Fetch queue items safely",
+                       "fullName": "TryCatch"
+                      }
+                     }
+                    },
+                    {
+                     "Queue_Items_Iteration": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const paging = state.paging ?? {};\n  if (state.phases?.itemsDone) return state;\n  // Matches the Wait_Queue_Items_Retry task in Workflow.json.\n  const RETRY_WAIT_SECONDS = 30;\n  // A rate-limited page is retried once, after the wait, without advancing; when the\n  // wait would cross the runtime ceiling, the sweep stops instead.\n  if (paging.itemRetry) {\n    const waited = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000 + RETRY_WAIT_SECONDS;\n    if (waited < (config.maxRuntimeSeconds ?? 300)) return state;\n    const queue = (state.queues ?? [])[state.queueIndex ?? 0] ?? { name: \"\", folder: \"\" };\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"items\", queue: queue.name, folder: queue.folder, statusCode: 429, code: \"RATE_LIMITED\",\n        message: \"Orchestrator rate limited the queue items and the retry would cross the runtime ceiling.\" }],\n      ceiling: state.ceiling || \"rate_limited\",\n      paging: { ...paging, itemRetry: false },\n      phases: { ...(state.phases ?? {}), itemsDone: true }\n    };\n  }\n\n  const queues = state.queues ?? [];\n  const pages = (paging.itemPages ?? 0) + 1;\n  const last = paging.itemLast ?? 0;\n  const elapsed = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000;\n\n  let ceiling = state.ceiling || \"\";\n  let queueIndex = state.queueIndex ?? 0;\n  let itemSkip = (paging.itemSkip ?? 0) + last;\n  let queuesSwept = state.queuesSwept ?? 0;\n\n  // A short page finishes the current queue and moves to the next; the sweep ends\n  // only when every queue has been walked or a ceiling is reached.\n  // A queue whose read failed moves on too, but does not count as swept.\n  if (last < (config.itemPageSize ?? 100)) {\n    queueIndex += 1;\n    if (!state.queueFailed) queuesSwept += 1;\n    itemSkip = 0;\n  }\n\n  let done = queueIndex >= queues.length;\n  if (!done && pages >= (config.maxPages ?? 50)) { done = true; ceiling = ceiling || \"max_pages\"; }\n  if (!done && (state.counts?.itemsScanned ?? 0) >= (config.maxItems ?? 20000)) { done = true; ceiling = ceiling || \"max_items\"; }\n  if (!done && elapsed >= (config.maxRuntimeSeconds ?? 300)) { done = true; ceiling = ceiling || \"max_runtime\"; }\n\n  return {\n    ...state, ceiling, queueIndex, queuesSwept, queueFailed: false,\n    paging: { ...paging, itemPages: pages, itemSkip },\n    phases: { ...(state.phases ?? {}), itemsDone: done }\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_State\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Advance queue items paging",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    }
+                   ],
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Queue_Items\": { iterations: (($context?.outputs?.Do_While_Queue_Items?.iterations ?? 0) + 1) } } }"
+                   }
+                  }
+                 }
+                ],
+                "output": {
+                 "as": "${$context.outputs.Do_While_Queue_Items}"
+                },
+                "metadata": {
+                 "activityType": "DoWhile",
+                 "displayName": "Collect queue items",
+                 "fullName": "DoWhile"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           },
+           {
+            "If_Queues_Found#Else": {
+             "do": [
+              {
+               "If_Queues_Found_Empty": {
+                "run": {
+                 "script": {
+                  "code": "return { skipped: true, reason: \"No queue definitions to sweep.\" };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Queues_Found_Empty\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "No queue to sweep -- skip the item scan",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           }
+          ],
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Queues_Found\": $output } }"
+          },
+          "metadata": {
+           "activityType": "If",
+           "displayName": "If any queue is left to sweep",
+           "fullName": "If"
+          }
+         }
+        },
+        {
+         "Analyze_Queue_Health": {
+          "run": {
+           "script": {
+            "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):\\/\\//gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \"://\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Queue_State\"] ?? $context.outputs?.[\"Initialize_Queue_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const nowMs = config.nowMs ?? Date.now();\n  const queues = state.queues ?? [];\n  const stats = state.stats ?? {};\n  const backlogLimitMs = (config.backlogAgeHours ?? 24) * 3600000;\n\n  const rows = [];\n  const estate = { stuck: 0, abandoned: 0, failed: 0, retryExhausted: 0, slaBreached: 0, backlog: 0 };\n  const estateExceptions = {};\n\n  for (const queue of queues) {\n    const bucket = stats[String(queue.id)];\n    if (!bucket) continue;\n    const backlog = bucket.byStatus?.New ?? 0;\n    const oldestNewMs = bucket.oldestNew ? Date.parse(bucket.oldestNew) : 0;\n    const backlogAgeHours = oldestNewMs ? Math.round((nowMs - oldestNewMs) / 36000) / 100 : 0;\n\n    estate.stuck += bucket.stuck;\n    estate.abandoned += bucket.abandoned;\n    estate.failed += bucket.failed;\n    estate.retryExhausted += bucket.retryExhausted;\n    estate.slaBreached += bucket.slaBreached;\n    estate.backlog += backlog;\n    for (const [signature, count] of Object.entries(bucket.exceptions ?? {})) {\n      estateExceptions[signature] = (estateExceptions[signature] ?? 0) + count;\n    }\n\n    const reasons = [];\n    if (bucket.stuck) reasons.push(\"items_stuck_in_progress\");\n    if (bucket.abandoned) reasons.push(\"items_abandoned\");\n    if (bucket.retryExhausted) reasons.push(\"retries_exhausted\");\n    if (bucket.slaBreached) reasons.push(\"sla_breached\");\n    if (backlog && oldestNewMs && nowMs - oldestNewMs > backlogLimitMs) reasons.push(\"stale_backlog\");\n    if (!reasons.length) continue;\n\n    rows.push({\n      queue: queue.name,\n      folder: queue.folder,\n      reasons,\n      backlog,\n      oldestBacklogItemAt: bucket.oldestNew,\n      backlogAgeHours,\n      stuckInProgress: bucket.stuck,\n      abandoned: bucket.abandoned,\n      failed: bucket.failed,\n      retriesExhausted: bucket.retryExhausted,\n      slaBreached: bucket.slaBreached,\n      slaMinutes: queue.slaMinutes,\n      maxRetries: queue.maxRetries,\n      topException: Object.entries(bucket.exceptions ?? {})\n        .sort((left, right) => right[1] - left[1])\n        .slice(0, 1)\n        .map(([signature, count]) => ({ signature, count }))[0] ?? null,\n      samples: (bucket.samples ?? []).slice(0, config.maxSamples ?? 5)\n    });\n  }\n\n  const severity = row => row.stuckInProgress * 4 + row.retriesExhausted * 3 + row.slaBreached * 3 + row.abandoned * 2 + (row.reasons.includes(\"stale_backlog\") ? row.backlog : 0);\n  rows.sort((left, right) => severity(right) - severity(left));\n\n  const exceptions = Object.entries(estateExceptions)\n    .map(([signature, count]) => ({ signature, count }))\n    .sort((left, right) => right.count - left.count)\n    .slice(0, config.maxRows ?? 50);\n\n  const errors = state.errors ?? [];\n  const ceilingHit = Boolean(state.ceiling);\n  const partialReasons = [];\n  if (state.ceiling) partialReasons.push(state.ceiling);\n  if (errors.length) partialReasons.push(\"scan_errors\");\n\n  return defang({\n    Succeeded: errors.length === 0,\n    Window: { from: config.from, to: config.to, lookbackDays: config.lookbackDays },\n    Totals: {\n      queuesDiscovered: queues.length,\n      queuesSwept: state.queuesSwept ?? 0,\n      itemsScanned: state.counts?.itemsScanned ?? 0,\n      queuesNeedingAttention: rows.length,\n      ...estate\n    },\n    Queues: rows.slice(0, config.maxRows ?? 50),\n    Exceptions: exceptions,\n    Coverage: {\n      complete: !ceilingHit && errors.length === 0 && (state.queuesSwept ?? 0) === queues.length,\n      partialReasons,\n      queuesDiscovered: queues.length,\n      queuesSwept: state.queuesSwept ?? 0,\n      itemPagesFetched: state.paging?.itemPages ?? 0,\n      rateLimitRetries: state.paging?.retries ?? 0,\n      excludedStatuses: [\"Successful\", \"Deleted\"],\n      rowsTruncated: Math.max(0, rows.length - (config.maxRows ?? 50)),\n      errors: errors.slice(0, 10)\n    },\n    Error: {}\n  });",
+            "language": "javascript",
+            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+           }
+          },
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Analyze_Queue_Health\": $output } }"
+          },
+          "metadata": {
+           "activityType": "JsInvoke",
+           "displayName": "Rank queues needing attention",
+           "fullName": "JsInvoke"
+          }
+         }
+        }
+       ],
+       "catch": {
+        "as": "workflowError",
+        "do": [
+         {
+          "Build_Queue_Fatal_Error": {
+           "run": {
+            "script": {
+             "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):\\/\\//gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \"://\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const task = text(error?.originatingTaskName).toLowerCase().replace(/[^a-z0-9]+/g, \"\");\n  let code = \"WORKFLOW_EXECUTION_FAILED\";\n  let message = \"The queue health scan could not complete.\";\n  if (task === \"initializequeuescan\") {\n    const match = [error?.title, error?.detail, error?.message].map(text).join(\" \").match(/INPUT_ERROR:([^:\\s]+):INPUT_END/);\n    if (match) {\n      try {\n        const payload = JSON.parse(decodeURIComponent(match[1]));\n        const first = Array.isArray(payload.issues) ? payload.issues[0] : null;\n        if (first && /^[A-Z][A-Z0-9_]{0,99}$/.test(String(first.code ?? \"\"))) {\n          code = String(first.code);\n          message = String(first.message ?? message).slice(0, 300);\n        }\n      } catch { /* generic error stands */ }\n    }\n  }\n  return defang({\n    Succeeded: false, Window: {}, Totals: {}, Queues: [], Exceptions: [],\n    Coverage: { complete: false, partialReasons: [\"fatal_error\"], queuesSwept: 0 },\n    Error: { code, message }\n  });",
+             "language": "javascript",
+             "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+            }
+           },
+           "export": {
+            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Build_Queue_Fatal_Error\": $output } }"
+           },
+           "metadata": {
+            "activityType": "JsInvoke",
+            "displayName": "Build sanitized structured error",
+            "fullName": "JsInvoke"
+           }
+          }
+         }
+        ]
+       },
+       "export": {
+        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Queue_Scan_Try_Catch\": $output } }"
+       },
+       "metadata": {
+        "activityType": "TryCatch",
+        "displayName": "Scan queues and items safely",
+        "fullName": "TryCatch"
+       }
+      }
+     },
+     {
+      "Response_1": {
+       "response": "${(() => { const result = $context.outputs?.[\"Analyze_Queue_Health\"] ?? $context.outputs?.Build_Queue_Fatal_Error; return result ?? { Succeeded: false, Window: {}, Totals: {}, Queues: [], Exceptions: [], Coverage: { complete: false, partialReasons: ['no_response'] }, Error: { code: 'WORKFLOW_EXECUTION_FAILED', message: 'The queue health scan did not produce a response.' } }; })()}",
+       "markJobAsFailed": false,
+       "then": "end",
+       "export": {
+        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response_1\": $output } }"
+       },
+       "metadata": {
+        "activityType": "Response",
+        "displayName": "Response",
+        "fullName": "Response"
+       }
+      }
+     }
+    ],
+    "metadata": {
+     "activityType": "Sequence",
+     "displayName": "Sequence",
+     "fullName": "Sequence"
+    }
+   }
+  }
+ ],
+ "evaluate": {
+  "mode": "strict",
+  "language": "javascript"
+ }
+}

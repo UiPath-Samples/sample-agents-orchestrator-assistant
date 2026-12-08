@@ -1,0 +1,5 @@
+{
+  "Name": "Get_Folders",
+  "ProjectType": "Api",
+  "MainFile": "Workflow.json"
+}

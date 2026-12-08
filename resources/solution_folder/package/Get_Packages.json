@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Packages",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "a7657934-ebea-40c0-bd37-0d210223d57a",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Packages"
+    },
+    "locks": [],
+    "key": "fbdbf3f8-7b03-4af3-aaa6-a6da235f819b",
+    "files": []
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "uipath-docs",
+    "kind": "mcpServer",
+    "type": "platform",
+    "apiVersion": "agenthub.uipath.com/v1",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "serviceName": "docsai",
+      "selectedToolNames": [
+        "SearchDocumentation"
+      ],
+      "useAllTools": false,
+      "slug": "uipath-docs",
+      "version": "1.0.0",
+      "tools": [
+        {
+          "name": "SearchDocumentation",
+          "title": "SearchDocumentation",
+          "description": "Search UiPath documentation and get an AI-generated answer with citations\nSearches the UiPath documentation vector database for relevant content chunks, generates an answer using an LLM based on those chunks, and returns the answer with source citations. Use this to answer questions about UiPath products, features, and how-to guides.",
+          "category": "DocsAI",
+          "inputSchema": "{\"type\":\"object\",\"properties\":{\"session_id\":{\"type\":\"string\",\"description\":\"Unique user session ID for tracking conversation context.\",\"name\":\"session_id\"},\"question\":{\"type\":\"string\",\"description\":\"The question to search for in UiPath documentation. The system will find relevant documentation chunks and generate an AI answer.\",\"name\":\"question\"},\"locale\":{\"type\":\"string\",\"description\":\"Locale for warnings/disclaimers/hardcoded values in the response. The GPT answer itself will be in the user\\u0027s question locale. Default: \\u0027en\\u0027.\",\"enum\":[\"en\",\"de\",\"es-MX\",\"es\",\"fr\",\"ja\",\"ko\",\"pt-BR\",\"pt\",\"tr\",\"zh-CN\",\"zh-TW\"],\"name\":\"locale\"},\"filter\":{\"type\":\"object\",\"description\":\"Filter to control the search area in the documentation database\",\"properties\":{\"products\":{\"type\":\"array\",\"description\":\"List of UiPath product slugs to include in search (e.g., \\u0027orchestrator\\u0027, \\u0027studio\\u0027, \\u0027action-center\\u0027, \\u0027activities\\u0027). By default includes all products.\",\"items\":{\"type\":\"string\"}},\"delivery_options\":{\"type\":\"array\",\"description\":\"List of delivery option slugs to include (e.g., \\u0027automation-cloud\\u0027, \\u0027automation-suite\\u0027, \\u0027standalone\\u0027). By default includes all.\",\"items\":{\"type\":\"string\"}},\"versions\":{\"type\":\"array\",\"description\":\"List of version slugs to include (e.g., \\u0027latest\\u0027, \\u00272022.10\\u0027, \\u00272023.4\\u0027). By default includes all versions.\",\"items\":{\"type\":\"string\"}},\"search_relevant_products\":{\"type\":\"boolean\",\"description\":\"If true, expands search to include related products (e.g., searching \\u0027activities\\u0027 also searches \\u0027studio\\u0027 and \\u0027studiox\\u0027). Default: false.\"},\"extract_filter_from_question\":{\"type\":\"boolean\",\"description\":\"If true, Docs AI will automatically extract metadata filters from the question text (e.g., product names, versions). Default: false.\"},\"exclude_products\":{\"type\":\"array\",\"description\":\"List of product slugs to exclude from search. Takes precedence over \\u0027products\\u0027 filter.\",\"items\":{\"type\":\"string\"}},\"exclude_delivery_options\":{\"type\":\"array\",\"description\":\"List of delivery option slugs to exclude from search. Takes precedence over \\u0027delivery_options\\u0027 filter.\",\"items\":{\"type\":\"string\"}}},\"name\":\"filter\"},\"min_ntokens\":{\"type\":\"integer\",\"description\":\"Minimum number of embedding tokens for document chunks to be included. Chunks below this value are excluded. Must be \\u003E= 1. Default: 50.\",\"name\":\"min_ntokens\"},\"sources\":{\"type\":\"array\",\"description\":\"Data sources to include in search. Default: [\\u0027docs\\u0027]. Options: \\u0027docs\\u0027 (documentation pages), \\u0027technical_solution_articles\\u0027 (customer portal articles).\",\"items\":{\"type\":\"string\",\"enum\":[\"docs\",\"technical_solution_articles\"]},\"name\":\"sources\"},\"source_with_title\":{\"type\":\"boolean\",\"description\":\"If true, sources in the response will contain JSON objects with \\u0027title\\u0027 and \\u0027url\\u0027 instead of plain URL strings. Default: false.\",\"name\":\"source_with_title\"}},\"required\":[\"question\"]}",
+          "outputSchema": "{\"type\":\"object\",\"properties\":{\"query_id\":{\"type\":\"string\",\"description\":\"Unique query ID for this search. Use this ID when submitting feedback via the SubmitDocsFeedback tool.\"},\"text\":{\"type\":\"string\",\"description\":\"AI-generated answer based on the relevant documentation chunks.\"},\"sources\":{\"type\":\"array\",\"description\":\"List of documentation sources used to generate the answer. Plain URL strings when source_with_title is false (default), or objects with \\u0027title\\u0027 and \\u0027url\\u0027 fields when true.\",\"items\":{\"anyOf\":[{\"type\":\"string\",\"description\":\"Source URL when source_with_title is false (default).\"},{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\",\"description\":\"Title of the documentation source.\"},\"url\":{\"type\":\"string\",\"description\":\"URL of the documentation source.\"}},\"required\":[\"title\",\"url\"],\"additionalProperties\":true}]}}},\"additionalProperties\":true}"
+        },
+        {
+          "name": "VectorSearchDocumentation",
+          "title": "VectorSearchDocumentation",
+          "description": "Perform a vector search on UiPath documentation and return matching document chunks\nSearches the UiPath documentation vector database and returns the top k matching document chunks. Unlike the Search endpoint, this does not generate an LLM answer - it returns raw document chunks that can be used for further processing.",
+          "category": "DocsAI",
+          "inputSchema": "{\"type\":\"object\",\"properties\":{\"question\":{\"type\":\"string\",\"description\":\"The search query to find matching documentation chunks in the vector database.\",\"name\":\"question\"},\"filter\":{\"type\":\"object\",\"description\":\"Filter to control the search area in the documentation database\",\"properties\":{\"products\":{\"type\":\"array\",\"description\":\"List of UiPath product slugs to include in search (e.g., \\u0027orchestrator\\u0027, \\u0027studio\\u0027, \\u0027action-center\\u0027, \\u0027activities\\u0027). By default includes all products.\",\"items\":{\"type\":\"string\"}},\"delivery_options\":{\"type\":\"array\",\"description\":\"List of delivery option slugs to include (e.g., \\u0027automation-cloud\\u0027, \\u0027automation-suite\\u0027, \\u0027standalone\\u0027). By default includes all.\",\"items\":{\"type\":\"string\"}},\"versions\":{\"type\":\"array\",\"description\":\"List of version slugs to include (e.g., \\u0027latest\\u0027, \\u00272022.10\\u0027, \\u00272023.4\\u0027). By default includes all versions.\",\"items\":{\"type\":\"string\"}},\"search_relevant_products\":{\"type\":\"boolean\",\"description\":\"If true, expands search to include related products (e.g., searching \\u0027activities\\u0027 also searches \\u0027studio\\u0027 and \\u0027studiox\\u0027). Default: false.\"},\"extract_filter_from_question\":{\"type\":\"boolean\",\"description\":\"If true, Docs AI will automatically extract metadata filters from the question text (e.g., product names, versions). Default: false.\"},\"exclude_products\":{\"type\":\"array\",\"description\":\"List of product slugs to exclude from search. Takes precedence over \\u0027products\\u0027 filter.\",\"items\":{\"type\":\"string\"}},\"exclude_delivery_options\":{\"type\":\"array\",\"description\":\"List of delivery option slugs to exclude from search. Takes precedence over \\u0027delivery_options\\u0027 filter.\",\"items\":{\"type\":\"string\"}}},\"name\":\"filter\"},\"min_ntokens\":{\"type\":\"integer\",\"description\":\"Minimum number of embedding tokens for document chunks to be included. Chunks below this value are excluded. Must be \\u003E= 1. Default: 50.\",\"name\":\"min_ntokens\"},\"limit\":{\"type\":\"integer\",\"description\":\"Number of top matching chunks to return. Must be between 1 and 30 (inclusive).\",\"name\":\"limit\"},\"sources\":{\"type\":\"array\",\"description\":\"Data sources to include in search. Default: [\\u0027docs\\u0027]. Options: \\u0027docs\\u0027 (documentation pages), \\u0027technical_solution_articles\\u0027 (customer portal articles).\",\"items\":{\"type\":\"string\",\"enum\":[\"docs\",\"technical_solution_articles\"]},\"name\":\"sources\"},\"return_source\":{\"type\":\"boolean\",\"description\":\"If true, includes source ID (page URL for \\u0027docs\\u0027 source) in each chunk. Default: false.\",\"name\":\"return_source\"}},\"required\":[\"question\",\"limit\"]}",
+          "outputSchema": "{\"type\":\"object\",\"properties\":{\"context\":{\"type\":\"string\",\"description\":\"Formatted string containing the top k matching documentation chunks.\"}},\"additionalProperties\":true}"
+        },
+        {
+          "name": "SubmitDocsFeedback",
+          "title": "SubmitDocsFeedback",
+          "description": "Submit feedback for a Docs AI search response\nProvides positive or negative feedback for a previous Docs AI search response. Use the query_id from the search response to associate the feedback with the correct query.",
+          "category": "DocsAI",
+          "inputSchema": "{\"type\":\"object\",\"properties\":{\"query_id\":{\"type\":\"string\",\"description\":\"The query_id from a previous SearchDocumentation response to associate this feedback with.\",\"name\":\"query_id\"},\"vote\":{\"type\":\"string\",\"description\":\"Feedback vote: THUMBS_UP for positive feedback, THUMBS_DOWN for negative feedback.\",\"enum\":[\"THUMBS_UP\",\"THUMBS_DOWN\"],\"name\":\"vote\"},\"vote_description\":{\"type\":\"string\",\"description\":\"Optional description explaining the reason for the feedback.\",\"name\":\"vote_description\"}},\"required\":[\"query_id\",\"vote\"]}",
+          "outputSchema": "{\"type\":\"object\",\"properties\":{\"query_id\":{\"type\":\"string\",\"description\":\"The query_id from the request.\"},\"message\":{\"type\":\"string\",\"description\":\"\\u0027SUCCESS\\u0027 or \\u0027FAILURE: \\u003Creason\\u003E\\u0027 indicating the result of the feedback submission.\"}},\"additionalProperties\":true}"
+        }
+      ],
+      "guardrails": [],
+      "name": "uipath-docs",
+      "description": "Answers questions from UiPath product documentation, with citations."
+    },
+    "locks": [],
+    "key": "7d3eea46-65e3-4a9b-b9ba-5546ae50e847",
+    "files": []
+  }
+}

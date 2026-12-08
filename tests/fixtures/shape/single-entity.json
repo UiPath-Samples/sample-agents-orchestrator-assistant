@@ -1,0 +1,7 @@
+{
+  "@odata.context": "https://example.invalid/odata/$metadata#Folders/$entity",
+  "Id": 7,
+  "DisplayName": "Finance",
+  "FullyQualifiedName": "Finance",
+  "ParentId": null
+}

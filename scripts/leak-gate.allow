@@ -1,0 +1,36 @@
+# Leak-gate allow list: UUIDs that the tree does not mint but may carry, each limited by `only:` to the
+# path prefixes where it may appear. This file is public, so it holds synthetic values only: made-up
+# test-fixture keys with visible counting patterns, never an id copied from a real tenant.
+# Format: <uuid>  only: path-prefix, path-prefix   (# starts a comment)
+# Ids the tree mints (.uipx, descriptors, project files, CONNECTION_KEY, the solution_folder key,
+# the connector activity type id) are read from those files by scripts/leak-gate.mjs and are not listed here.
+
+# tests/fixtures/batches/*.json: job, trigger, queue and schedule keys (0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c + a counter)
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d01  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d02  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d51  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5d52  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e01  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e02  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e03  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e04  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5e05  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f01  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f02  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f03  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f04  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5f05  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c6a01  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c6a02  only: tests/fixtures/
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c6a03  only: tests/fixtures/
+
+# tests/test-generate.mjs: the JobKey every required-guid input gets in the minimal-input runs
+0b0c0d0e-0000-4000-8000-000000000001  only: tests/test-generate.mjs
+# tests/test-validate.mjs: the GUID literal used in the validate.js filter and key-read cases
+6c2d0f1e-1234-4abc-9def-0123456789ab  only: tests/test-validate.mjs
+
+# tests/test-shape.mjs: a control value for the defang cases
+0e6b1c55-7a0d-4d6e-9b1e-1f2a3b4c5a01  only: tests/test-shape.mjs
+
+# CODE_OF_CONDUCT.md (from the UiPath-Samples repo template): the public community contact address
+community@uipath.com  only: CODE_OF_CONDUCT.md

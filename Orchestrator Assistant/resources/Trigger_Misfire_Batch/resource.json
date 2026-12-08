@@ -1,0 +1,121 @@
+{
+  "$resourceType": "tool",
+  "id": "8158a06d-ba2e-5264-ac8f-bc9b6783d6a2",
+  "referenceKey": "3e34181e-e384-4f9b-9e6d-966a235cb513",
+  "name": "Trigger_Misfire_Batch",
+  "type": "api",
+  "description": "Find triggers that have stopped firing. Sweeps every folder for schedules, joins them to trigger-started jobs, and reports each affected trigger with its reasons: an overdue next occurrence, no run at all in the window, a missed run measured against the cadence its own job history shows, an elapsed stop date, or consecutive failures reaching the trigger's own disable threshold. Cadence is learned from job history rather than parsed from the Quartz cron expression. Read-only. Coverage reports folders swept against folders discovered, so an unreadable folder reduces confidence instead of silently shrinking the result.",
+  "location": "solution",
+  "isEnabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "LookbackDays": {
+        "type": "integer",
+        "title": "Lookback days",
+        "description": "Window of trigger-started jobs used to learn each trigger's cadence. Defaults to 30.",
+        "default": 30
+      },
+      "To": {
+        "type": "string",
+        "title": "Window end",
+        "description": "Optional ISO-8601 UTC end of the window. Defaults to now."
+      },
+      "GraceMinutes": {
+        "type": "integer",
+        "title": "Grace minutes",
+        "description": "How far Orchestrator's own next occurrence may sit in the past before the trigger is called overdue. Defaults to 60.",
+        "default": 60
+      },
+      "CadenceMultiplier": {
+        "type": "number",
+        "title": "Cadence multiplier",
+        "description": "Multiple of the observed cadence after which a missing run is reported. Defaults to 2.",
+        "default": 2
+      },
+      "IncludeDisabled": {
+        "type": "boolean",
+        "title": "Include disabled triggers",
+        "description": "Report disabled triggers as well. Defaults to false.",
+        "default": false
+      },
+      "PageSize": {
+        "type": "integer",
+        "title": "Page size",
+        "description": "Rows per page. Defaults to 200.",
+        "default": 200
+      },
+      "MaxPages": {
+        "type": "integer",
+        "title": "Maximum pages",
+        "description": "Page ceiling per paged phase. Defaults to 50.",
+        "default": 50
+      },
+      "MaxFolders": {
+        "type": "integer",
+        "title": "Maximum folders",
+        "description": "Folder ceiling for the schedule sweep. Defaults to 200.",
+        "default": 200
+      },
+      "MaxRuntimeSeconds": {
+        "type": "integer",
+        "title": "Maximum runtime",
+        "description": "Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.",
+        "default": 300
+      },
+      "MaxRows": {
+        "type": "integer",
+        "title": "Maximum rows",
+        "description": "Misfire rows returned. Defaults to 50.",
+        "default": 50
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "Succeeded": {
+        "type": "boolean",
+        "description": "True when every folder and page was scanned without error."
+      },
+      "Window": {
+        "type": "object",
+        "description": "The job window used to learn cadence.",
+        "additionalProperties": true
+      },
+      "Totals": {
+        "type": "object",
+        "description": "Folders, schedules, triggered jobs and misfire counts.",
+        "additionalProperties": true
+      },
+      "Misfires": {
+        "type": "array",
+        "description": "Triggers that did not fire as expected, each with its reasons, observed cadence, expected next occurrence and last run.",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "Coverage": {
+        "type": "object",
+        "description": "Completeness, folders swept versus discovered, ceilings and per-folder errors.",
+        "additionalProperties": true
+      },
+      "Error": {
+        "type": "object",
+        "description": "Structured error when the scan could not run.",
+        "additionalProperties": true
+      }
+    }
+  },
+  "settings": {},
+  "guardrail": {
+    "policies": []
+  },
+  "argumentProperties": {},
+  "properties": {
+    "processName": "Trigger_Misfire_Batch",
+    "folderPath": "solution_folder"
+  }
+}

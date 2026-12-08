@@ -1,0 +1,790 @@
+{
+ "document": {
+  "dsl": "1.0.0",
+  "name": "Workflow",
+  "version": "0.0.1",
+  "namespace": "default",
+  "metadata": {
+   "variables": []
+  }
+ },
+ "httpRetryConfig": {
+  "maxRetries": 3,
+  "delayMs": 1000,
+  "networkErrors": true,
+  "statusCodes": [
+   408,
+   429,
+   500,
+   502,
+   503,
+   504
+  ],
+  "backoff": {
+   "strategy": "linear",
+   "maxDelayMs": 120000
+  },
+  "respectRetryAfter": true
+ },
+ "input": {
+  "schema": {
+   "format": "json",
+   "document": {
+    "type": "object",
+    "title": "Estate Health Batch inputs",
+    "description": "Deterministically reconcile Robot job execution status across a bounded Orchestrator folder scope. Never scans beyond folderScope; halts and reports partial coverage on any page/runtime/output ceiling hit.",
+    "properties": {
+     "folderScope": {
+      "type": "string",
+      "description": "Orchestrator folder path to scan, as FullyQualifiedName gives it (e.g. 'Shared/Automation'). The folder itself and its subfolders are scanned (FullyQualifiedName equal to it, or starting with it plus '/'), and jobs within them; a sibling such as 'Shared/Automation-Archive' is not."
+     },
+     "pageCeiling": {
+      "type": "integer",
+      "default": 50,
+      "minimum": 1,
+      "maximum": 500,
+      "description": "Maximum OData pages fetched per loop (Folders resolution and Jobs accumulation are each independently bounded by this ceiling)."
+     },
+     "runtimeCeiling": {
+      "type": "integer",
+      "default": 300,
+      "minimum": 30,
+      "maximum": 480,
+      "description": "Maximum wall-clock seconds, 30 to 480, before the batch halts and reports partial coverage. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher."
+     },
+     "folderPageSize": {
+      "type": "integer",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 100
+     },
+     "jobPageSize": {
+      "type": "integer",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 100
+     },
+     "maxFolders": {
+      "type": "integer",
+      "default": 200,
+      "minimum": 1,
+      "maximum": 2000,
+      "description": "Output ceiling on the number of distinct folder IDs collected under folderScope."
+     },
+     "maxJobs": {
+      "type": "integer",
+      "default": 5000,
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "Output ceiling on the number of jobs classified across the resolved folders."
+     },
+     "maxOutputRows": {
+      "type": "integer",
+      "default": 200,
+      "minimum": 0,
+      "maximum": 2000,
+      "description": "Maximum total evidence sample rows returned across healthySummary/ambiguousSummary samples (counts are never truncated by this ceiling, only the illustrative samples)."
+     },
+     "samplePerCategory": {
+      "type": "integer",
+      "default": 10,
+      "minimum": 0,
+      "maximum": 50,
+      "description": "Maximum evidence sample rows kept per classification category (successful / faulted / ambiguous)."
+     }
+    },
+    "required": [
+     "folderScope"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "output": {
+  "schema": {
+   "format": "json",
+   "document": {
+    "type": "object",
+    "title": "Estate Health Batch result",
+    "description": "Robot job-execution health reconciliation, bounded to folderScope. Never claims a settled business outcome -- only Robot-execution-status reconciliation (successful/faulted are knowable; everything else is ambiguous).",
+    "properties": {
+     "healthySummary": {
+      "type": "object",
+      "description": "Counts and bounded evidence samples for jobs whose Robot execution status is definitively knowable (Successful or Faulted).",
+      "properties": {
+       "successful": {
+        "type": "integer"
+       },
+       "faulted": {
+        "type": "integer"
+       },
+       "total": {
+        "type": "integer"
+       },
+       "samples": {
+        "type": "object",
+        "properties": {
+         "successful": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": true
+          }
+         },
+         "faulted": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "additionalProperties": true
+          }
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "successful",
+       "faulted",
+       "total",
+       "samples"
+      ],
+      "additionalProperties": false
+     },
+     "ambiguousSummary": {
+      "type": "object",
+      "description": "Counts and bounded evidence samples for jobs whose Robot execution status could not be reconciled to Successful/Faulted (non-terminal or unmapped state). Never a fabricated business-outcome conclusion.",
+      "properties": {
+       "total": {
+        "type": "integer"
+       },
+       "byState": {
+        "type": "object",
+        "additionalProperties": true
+       },
+       "samples": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
+       "note": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "total",
+       "byState",
+       "samples",
+       "note"
+      ],
+      "additionalProperties": false
+     },
+     "coverage": {
+      "type": "object",
+      "description": "Explicit scan-coverage report. complete is false, with a specific reason, on any page/runtime/output ceiling hit or upstream error -- never silently reported as complete.",
+      "properties": {
+       "complete": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "reasons": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "folderScope": {
+        "type": "string"
+       },
+       "foldersScanned": {
+        "type": "integer"
+       },
+       "foldersPages": {
+        "type": "integer"
+       },
+       "foldersComplete": {
+        "type": "boolean"
+       },
+       "jobsScanned": {
+        "type": "integer"
+       },
+       "jobsPages": {
+        "type": "integer"
+       },
+       "jobsComplete": {
+        "type": "boolean"
+       },
+       "elapsedSeconds": {
+        "type": "integer"
+       },
+       "ceilings": {
+        "type": "object",
+        "additionalProperties": true
+       }
+      },
+      "required": [
+       "complete",
+       "reason",
+       "reasons",
+       "folderScope",
+       "foldersScanned",
+       "foldersPages",
+       "foldersComplete",
+       "jobsScanned",
+       "jobsPages",
+       "jobsComplete",
+       "elapsedSeconds",
+       "ceilings"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "healthySummary",
+     "ambiguousSummary",
+     "coverage"
+    ],
+    "additionalProperties": false
+   }
+  }
+ },
+ "do": [
+  {
+   "Sequence_1": {
+    "do": [
+     {
+      "WorkflowStart": {
+       "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+       "output": {
+        "as": "${$input}"
+       },
+       "export": {
+        "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+       },
+       "metadata": {
+        "activityType": "Assign",
+        "displayName": "Workflow start",
+        "fullName": "Assign",
+        "isTransparent": true
+       }
+      }
+     },
+     {
+      "Batch_Collector_Try_Catch": {
+       "try": [
+        {
+         "Initialize_Batch": {
+          "run": {
+           "script": {
+            "code": "// Studio Web types $workflow.input from the input schema joined with $input; reading it\n  // through this keeps the input reads below from being flagged.\n  const untyped = function (value) { return value; };\n  const input = untyped($workflow.input ?? {});\n  const text = value => value === undefined || value === null ? \"\" : String(value).trim();\n  const integer = (name, fallback, minimum, maximum) => {\n    const value = input[name] === undefined || input[name] === null ? fallback : Number(input[name]);\n    if (!Number.isInteger(value) || value < minimum || value > maximum) {\n      throw new Error(`EHB_BATCH:${name} must be an integer from ${minimum} to ${maximum}.`);\n    }\n    return value;\n  };\n  const folderScope = text(input.folderScope);\n  const invalidFolderScope =\n    !folderScope || folderScope.length > 512 ||\n    /[\\u0000-\\u001f\\u007f-\\u009f]|\\.\\.|[?#%&+]/.test(folderScope) ||\n    folderScope.startsWith(\"/\") || folderScope.endsWith(\"/\");\n  if (invalidFolderScope) {\n    throw new Error(\"EHB_BATCH:folderScope must be a non-empty relative Orchestrator folder path (e.g. Shared/Automation) without control characters, '..', '?', '#', '%', '&', '+', or a leading/trailing slash. The HTTP step does not percent-encode query values.\");\n  }\n  const config = {\n    folderScope,\n    pageCeiling: integer(\"pageCeiling\", 50, 1, 500),\n    // Serverless API workflow jobs are stopped at 600 s, so the ceiling stays well under it.\n    runtimeCeiling: integer(\"runtimeCeiling\", 300, 30, 480),\n    folderPageSize: integer(\"folderPageSize\", 100, 1, 100),\n    jobPageSize: integer(\"jobPageSize\", 100, 1, 100),\n    maxFolders: integer(\"maxFolders\", 200, 1, 2000),\n    maxJobs: integer(\"maxJobs\", 5000, 1, 100000),\n    maxOutputRows: integer(\"maxOutputRows\", 200, 0, 2000),\n    samplePerCategory: integer(\"samplePerCategory\", 10, 0, 50)\n  };\n  return {\n    startedAtMs: Date.now(),\n    config,\n    partialReasons: [],\n    folders: { complete: false, done: false, pages: 0, skip: 0, totalCount: null, ids: [], names: [] },\n    jobs: { complete: false, done: false, pages: 0, skip: 0, totalCount: null, recordsSeen: 0 },\n    counts: {\n      healthySuccessful: 0,\n      healthyFaulted: 0,\n      ambiguousTotal: 0,\n      ambiguousByState: {}\n    },\n    samples: { successful: [], faulted: [], ambiguous: [] },\n    outputRows: 0\n  };",
+            "language": "javascript",
+            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+           }
+          },
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Initialize_Batch\": $output } }"
+          },
+          "metadata": {
+           "activityType": "JsInvoke",
+           "displayName": "Validate inputs and initialize bounded state",
+           "fullName": "JsInvoke"
+          }
+         }
+        },
+        {
+         "Do_While_Folder_Pages": {
+          "for": {
+           "in": "${ [1] }"
+          },
+          "doWhile": "${!Boolean($context.outputs?.[\"Batch_Folder_State\"]?.folders?.done)}",
+          "do": [
+           {
+            "Do_While_Folder_Pages#Body": {
+             "do": [
+              {
+               "Prepare_Folder_Page": {
+                "run": {
+                 "script": {
+                  "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const escaped = state.config.folderScope.replace(/'/g, \"''\");\n  // The folder itself and its subtree only: \"Shared/Finance\" must not match a sibling\n  // such as \"Shared/Finance-Archive\", so the prefix carries the path separator.\n  return {\n    path: \"/odata/Folders\",\n    query: {\n      \"$filter\": \"FullyQualifiedName eq '\" + escaped + \"' or startswith(FullyQualifiedName,'\" + escaped + \"/')\",\n      \"$select\": \"Id,FullyQualifiedName\",\n      \"$top\": state.config.folderPageSize,\n      \"$skip\": state.folders.skip\n    }\n  };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Folder_Page\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Prepare fixed Folders page",
+                 "fullName": "JsInvoke"
+                }
+               }
+              },
+              {
+               "Wait_Folder_Page_Pace": {
+                "wait": {
+                 "minutes": 0,
+                 "seconds": 0,
+                 "milliseconds": 750
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Folder_Page_Pace\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "Wait",
+                 "displayName": "Pace requests to about 80 a minute",
+                 "fullName": "Wait"
+                }
+               }
+              },
+              {
+               "Folder_Page_Try_Catch": {
+                "try": [
+                 {
+                  "Batch_Folder_HTTP_Request": {
+                   "call": "UiPath.IntSvc",
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Folder_HTTP_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"batch_folder_http\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                   },
+                   "with": {
+                    "connector": "uipath-uipath-orchestrator",
+                    "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                    "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                    "proxyToVendorAPI": true,
+                    "method": "POST",
+                    "endpoint": "/http-request",
+                    "headers": {
+                     "Content-Type": "application/json"
+                    },
+                    "bodyParameters": {
+                     "method": "GET",
+                     "url": "${String($context.outputs?.Prepare_Folder_Page?.path ?? '')}",
+                     "headers": "${({ Accept: 'application/json', 'User-Agent': 'estate-health-batch' })}",
+                     "query": "${$context.outputs?.Prepare_Folder_Page?.query ?? {}}"
+                    }
+                   },
+                   "metadata": {
+                    "activityType": "Connector",
+                    "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                    "displayName": "Batch: fetch Folders page",
+                    "fullName": "Connector",
+                    "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                    "assemblyQualifiedName": "Connector"
+                   }
+                  }
+                 },
+                 {
+                  "Accumulate_Folder_Page": {
+                   "run": {
+                    "script": {
+                     "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst prior = untyped($context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const response = untyped($context.outputs?.[\"batch_folder_http\"] ?? {});\n  const state = JSON.parse(JSON.stringify(prior));\n  const addReason = code => { if (!state.partialReasons.includes(code)) state.partialReasons.push(code); };\n  const status = Number(response?.statusCode ?? response?.code ?? response?.status ?? 0) || 0;\n  const parse = value => {\n    if (value && typeof value === \"object\") return value;\n    try { return JSON.parse(String(value ?? \"{}\")); } catch { return {}; }\n  };\n  const content = parse(response?.content ?? response?.body ?? response?.rawStringBody);\n  state.folders.pages += 1;\n  if (status < 200 || status >= 300) {\n    addReason(\"FOLDER_API_ERROR\"); state.folders.done = true; return state;\n  }\n  const rows = Array.isArray(content?.value) ? content.value : [];\n  const total = Number(content?.[\"@odata.count\"] ?? content?.totalCount);\n  if (Number.isFinite(total) && total >= 0) state.folders.totalCount = total;\n  let progress = 0;\n  for (const folder of rows) {\n    if (state.folders.ids.length >= state.config.maxFolders) break;\n    const rawId = folder?.Id ?? folder?.id;\n    const numericId = Number(rawId);\n    if (rawId === undefined || rawId === null || !Number.isFinite(numericId)) continue;\n    if (state.folders.ids.includes(numericId)) continue;\n    state.folders.ids.push(numericId);\n    state.folders.names.push(String(folder?.FullyQualifiedName ?? folder?.fullyQualifiedName ?? \"\").slice(0, 320));\n    progress += 1;\n  }\n  state.folders.skip += rows.length;\n  if (state.folders.ids.length >= state.config.maxFolders) {\n    if (state.folders.totalCount === null || state.folders.ids.length < state.folders.totalCount) addReason(\"MAX_FOLDERS_REACHED\");\n    state.folders.done = true;\n  } else if (rows.length === 0) {\n    state.folders.complete = true; state.folders.done = true;\n  } else if (progress === 0) {\n    addReason(\"FOLDER_NO_PROGRESS\"); state.folders.done = true;\n  }\n  const elapsed = (Date.now() - state.startedAtMs) / 1000;\n  if (!state.folders.done && state.folders.pages >= state.config.pageCeiling) {\n    addReason(\"MAX_FOLDER_PAGES_REACHED\"); state.folders.done = true;\n  } else if (!state.folders.done && elapsed >= state.config.runtimeCeiling) {\n    addReason(\"MAX_RUNTIME_REACHED\"); state.folders.done = true;\n  }\n  return state;",
+                     "language": "javascript",
+                     "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                    }
+                   },
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Folder_State\": $output } }"
+                   },
+                   "metadata": {
+                    "activityType": "JsInvoke",
+                    "displayName": "Collect folder IDs under folderScope",
+                    "fullName": "JsInvoke"
+                   }
+                  }
+                 }
+                ],
+                "catch": {
+                 "as": "folderError",
+                 "do": [
+                  {
+                   "Record_Folder_Page_Error": {
+                    "run": {
+                     "script": {
+                      "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst prior = untyped($context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const state = JSON.parse(JSON.stringify(prior));\n  if (!state.partialReasons.includes(\"FOLDER_API_ERROR\")) state.partialReasons.push(\"FOLDER_API_ERROR\");\n  state.folders.pages += 1; state.folders.done = true; return state;",
+                      "language": "javascript",
+                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$folderError\": $folderError,\n}}"
+                     }
+                    },
+                    "export": {
+                     "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Folder_State\": $output } }"
+                    },
+                    "metadata": {
+                     "activityType": "JsInvoke",
+                     "displayName": "Record partial Folder coverage",
+                     "fullName": "JsInvoke"
+                    }
+                   }
+                  }
+                 ]
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Folder_Page_Try_Catch\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "TryCatch",
+                 "displayName": "Fetch Folders page safely",
+                 "fullName": "TryCatch"
+                }
+               }
+              },
+              {
+               "Folder_Iteration_Summary": {
+                "run": {
+                 "script": {
+                  "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n    return { page: state?.folders?.pages, foldersFound: (state?.folders?.ids ?? []).length, done: state?.folders?.done };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Folder_Iteration_Summary\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Record compact Folder iteration",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "export": {
+              "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Folder_Pages\": { iterations: (($context?.outputs?.Do_While_Folder_Pages?.iterations ?? 0) + 1) } } }"
+             }
+            }
+           }
+          ],
+          "output": {
+           "as": "${$context.outputs.Do_While_Folder_Pages}"
+          },
+          "metadata": {
+           "activityType": "DoWhile",
+           "displayName": "Collect folder IDs under folderScope",
+           "fullName": "DoWhile"
+          }
+         }
+        },
+        {
+         "If_Folders_Found#Wrapper": {
+          "do": [
+           {
+            "If_Folders_Found": {
+             "switch": [
+              {
+               "case": {
+                "when": "${Boolean(($context.outputs?.[\"Batch_Folder_State\"]?.folders?.ids ?? []).length > 0)}",
+                "then": "If_Folders_Found#Then"
+               }
+              },
+              {
+               "default": {
+                "then": "If_Folders_Found#Else"
+               }
+              }
+             ],
+             "metadata": {
+              "displayName": "If any folder resolved under folderScope"
+             }
+            }
+           },
+           {
+            "If_Folders_Found#Then": {
+             "do": [
+              {
+               "Do_While_Job_Pages": {
+                "for": {
+                 "in": "${ [1] }"
+                },
+                "doWhile": "${!Boolean($context.outputs?.[\"Batch_Job_State\"]?.jobs?.done)}",
+                "do": [
+                 {
+                  "Do_While_Job_Pages#Body": {
+                   "do": [
+                    {
+                     "Prepare_Job_Page": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Batch_Job_State\"] ?? $context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const ids = (state.folders.ids || []).slice(0, state.config.maxFolders);\n  const filter = \"(\" + ids.map(id => \"OrganizationUnitId eq \" + id).join(\" or \") + \")\";\n  return {\n    path: \"/odata/Jobs\",\n    query: {\n      \"$filter\": filter,\n      \"$select\": \"Id,State,StartTime,EndTime,ReleaseName,Key,OrganizationUnitId\",\n      \"$orderby\": \"Id\",\n      \"$top\": state.config.jobPageSize,\n      \"$skip\": state.jobs.skip\n    }\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Job_Page\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Prepare fixed Jobs page",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    },
+                    {
+                     "Wait_Job_Page_Pace": {
+                      "wait": {
+                       "minutes": 0,
+                       "seconds": 0,
+                       "milliseconds": 750
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Job_Page_Pace\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "Wait",
+                       "displayName": "Pace requests to about 80 a minute",
+                       "fullName": "Wait"
+                      }
+                     }
+                    },
+                    {
+                     "Job_Page_Try_Catch": {
+                      "try": [
+                       {
+                        "Batch_Job_HTTP_Request": {
+                         "call": "UiPath.IntSvc",
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Job_HTTP_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"batch_job_http\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                         },
+                         "with": {
+                          "connector": "uipath-uipath-orchestrator",
+                          "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "proxyToVendorAPI": true,
+                          "method": "POST",
+                          "endpoint": "/http-request",
+                          "headers": {
+                           "Content-Type": "application/json"
+                          },
+                          "bodyParameters": {
+                           "method": "GET",
+                           "url": "${String($context.outputs?.Prepare_Job_Page?.path ?? '')}",
+                           "headers": "${({ Accept: 'application/json', 'User-Agent': 'estate-health-batch' })}",
+                           "query": "${$context.outputs?.Prepare_Job_Page?.query ?? {}}"
+                          }
+                         },
+                         "metadata": {
+                          "activityType": "Connector",
+                          "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                          "displayName": "Batch: fetch Jobs page",
+                          "fullName": "Connector",
+                          "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                          "assemblyQualifiedName": "Connector"
+                         }
+                        }
+                       },
+                       {
+                        "Accumulate_Job_Page": {
+                         "run": {
+                          "script": {
+                           "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst prior = untyped($context.outputs?.[\"Batch_Job_State\"] ?? $context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const response = untyped($context.outputs?.[\"batch_job_http\"] ?? {});\n  const state = JSON.parse(JSON.stringify(prior));\n  const addReason = code => { if (!state.partialReasons.includes(code)) state.partialReasons.push(code); };\n  const status = Number(response?.statusCode ?? response?.code ?? response?.status ?? 0) || 0;\n  const parse = value => {\n    if (value && typeof value === \"object\") return value;\n    try { return JSON.parse(String(value ?? \"{}\")); } catch { return {}; }\n  };\n  const content = parse(response?.content ?? response?.body ?? response?.rawStringBody);\n  state.jobs.pages += 1;\n  if (status < 200 || status >= 300) {\n    addReason(\"JOB_API_ERROR\"); state.jobs.done = true; return state;\n  }\n  const rows = Array.isArray(content?.value) ? content.value : [];\n  const total = Number(content?.[\"@odata.count\"] ?? content?.totalCount);\n  if (Number.isFinite(total) && total >= 0) state.jobs.totalCount = total;\n  const text = (value, maximum) => {\n    if (value === undefined || value === null || typeof value === \"object\") return \"\";\n    return String(value).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").trim().slice(0, maximum);\n  };\n  const sample = (category, value) => {\n    if (state.outputRows >= state.config.maxOutputRows) return;\n    if (state.samples[category].length >= state.config.samplePerCategory) return;\n    state.samples[category].push(value); state.outputRows += 1;\n  };\n  let progress = 0;\n  for (const job of rows) {\n    const scannedSoFar = state.counts.healthySuccessful + state.counts.healthyFaulted + state.counts.ambiguousTotal;\n    if (scannedSoFar >= state.config.maxJobs) break;\n    progress += 1;\n    const jobState = text(job?.State ?? job?.state, 60);\n    const projected = {\n      id: text(job?.Id ?? job?.id, 100),\n      state: jobState,\n      releaseName: text(job?.ReleaseName ?? job?.releaseName, 320),\n      key: text(job?.Key ?? job?.key, 100),\n      startTime: text(job?.StartTime ?? job?.startTime, 60),\n      endTime: text(job?.EndTime ?? job?.endTime, 60)\n    };\n    if (jobState === \"Successful\") {\n      state.counts.healthySuccessful += 1;\n      sample(\"successful\", projected);\n    } else if (jobState === \"Faulted\") {\n      state.counts.healthyFaulted += 1;\n      sample(\"faulted\", projected);\n    } else {\n      state.counts.ambiguousTotal += 1;\n      const key = jobState || \"Unknown\";\n      state.counts.ambiguousByState[key] = (state.counts.ambiguousByState[key] || 0) + 1;\n      sample(\"ambiguous\", projected);\n    }\n  }\n  state.jobs.recordsSeen += rows.length;\n  state.jobs.skip += rows.length;\n  const scannedTotal = state.counts.healthySuccessful + state.counts.healthyFaulted + state.counts.ambiguousTotal;\n  if (scannedTotal >= state.config.maxJobs) {\n    if (state.jobs.totalCount === null || scannedTotal < state.jobs.totalCount) addReason(\"MAX_JOBS_REACHED\");\n    state.jobs.done = true;\n  } else if (state.jobs.totalCount !== null && state.jobs.skip >= state.jobs.totalCount) {\n    state.jobs.complete = true; state.jobs.done = true;\n  } else if (rows.length === 0) {\n    if (state.jobs.totalCount === null) state.jobs.complete = true;\n    else addReason(\"JOB_EARLY_EMPTY_PAGE\");\n    state.jobs.done = true;\n  } else if (progress === 0) {\n    addReason(\"JOB_NO_PROGRESS\"); state.jobs.done = true;\n  }\n  const elapsed = (Date.now() - state.startedAtMs) / 1000;\n  if (!state.jobs.done && state.jobs.pages >= state.config.pageCeiling) {\n    addReason(\"MAX_JOB_PAGES_REACHED\"); state.jobs.done = true;\n  } else if (!state.jobs.done && elapsed >= state.config.runtimeCeiling) {\n    addReason(\"MAX_RUNTIME_REACHED\"); state.jobs.done = true;\n  }\n  return state;",
+                           "language": "javascript",
+                           "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                          }
+                         },
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Job_State\": $output } }"
+                         },
+                         "metadata": {
+                          "activityType": "JsInvoke",
+                          "displayName": "Classify job Robot status",
+                          "fullName": "JsInvoke"
+                         }
+                        }
+                       }
+                      ],
+                      "catch": {
+                       "as": "jobError",
+                       "do": [
+                        {
+                         "Record_Job_Page_Error": {
+                          "run": {
+                           "script": {
+                            "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst prior = untyped($context.outputs?.[\"Batch_Job_State\"] ?? $context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const state = JSON.parse(JSON.stringify(prior));\n  if (!state.partialReasons.includes(\"JOB_API_ERROR\")) state.partialReasons.push(\"JOB_API_ERROR\");\n  state.jobs.pages += 1; state.jobs.done = true; return state;",
+                            "language": "javascript",
+                            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$jobError\": $jobError,\n}}"
+                           }
+                          },
+                          "export": {
+                           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Job_State\": $output } }"
+                          },
+                          "metadata": {
+                           "activityType": "JsInvoke",
+                           "displayName": "Record partial Job coverage",
+                           "fullName": "JsInvoke"
+                          }
+                         }
+                        }
+                       ]
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Page_Try_Catch\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "TryCatch",
+                       "displayName": "Fetch Jobs page safely",
+                       "fullName": "TryCatch"
+                      }
+                     }
+                    },
+                    {
+                     "Job_Iteration_Summary": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Batch_Job_State\"]);\n    return { page: state.jobs.pages, recordsSeen: state.jobs.recordsSeen, done: state.jobs.done };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Iteration_Summary\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Record compact Job iteration",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    }
+                   ],
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Job_Pages\": { iterations: (($context?.outputs?.Do_While_Job_Pages?.iterations ?? 0) + 1) } } }"
+                   }
+                  }
+                 }
+                ],
+                "output": {
+                 "as": "${$context.outputs.Do_While_Job_Pages}"
+                },
+                "metadata": {
+                 "activityType": "DoWhile",
+                 "displayName": "Collect and classify Jobs in scope",
+                 "fullName": "DoWhile"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           },
+           {
+            "If_Folders_Found#Else": {
+             "do": [
+              {
+               "If_Folders_Found_Empty": {
+                "run": {
+                 "script": {
+                  "code": "return null;",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Folders_Found_Empty\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "No folders matched folderScope -- skip Job scan",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           }
+          ],
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Folders_Found\": $output } }"
+          },
+          "metadata": {
+           "activityType": "If",
+           "displayName": "If any folder resolved under folderScope",
+           "fullName": "If"
+          }
+         }
+        },
+        {
+         "Finalize_Batch_Report": {
+          "run": {
+           "script": {
+            "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):\\/\\//gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \"://\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Batch_Job_State\"] ?? $context.outputs?.[\"Batch_Folder_State\"] ?? $context.outputs?.[\"Initialize_Batch\"]);\n  const foldersComplete = Boolean(state.folders.complete);\n  const jobsComplete = Boolean(state.jobs.complete) || state.folders.ids.length === 0;\n  const partialReasons = [...state.partialReasons];\n  const complete = foldersComplete && jobsComplete && partialReasons.length === 0;\n  const reason = complete\n    ? \"Full coverage: every folder under folderScope and every job within the configured page/runtime/output ceilings was scanned.\"\n    : (partialReasons.length ? partialReasons.join(\"; \") : \"Coverage incomplete for an unspecified reason.\");\n  const total = state.counts.healthySuccessful + state.counts.healthyFaulted;\n  return defang({\n    healthySummary: {\n      successful: state.counts.healthySuccessful,\n      faulted: state.counts.healthyFaulted,\n      total,\n      samples: { successful: state.samples.successful, faulted: state.samples.faulted }\n    },\n    ambiguousSummary: {\n      total: state.counts.ambiguousTotal,\n      byState: state.counts.ambiguousByState,\n      samples: state.samples.ambiguous,\n      note: \"Ambiguous means the Robot job execution status could not be reconciled to a definitive Successful/Faulted outcome (non-terminal or unmapped Orchestrator job State) -- this tool never fabricates a business-outcome conclusion.\"\n    },\n    coverage: {\n      complete,\n      reason,\n      reasons: partialReasons,\n      folderScope: state.config.folderScope,\n      foldersScanned: state.folders.ids.length,\n      foldersPages: state.folders.pages,\n      foldersComplete,\n      jobsScanned: state.counts.healthySuccessful + state.counts.healthyFaulted + state.counts.ambiguousTotal,\n      jobsPages: state.jobs.pages,\n      jobsComplete,\n      elapsedSeconds: Math.max(0, Math.round((Date.now() - state.startedAtMs) / 1000)),\n      ceilings: {\n        pageCeiling: state.config.pageCeiling,\n        runtimeCeiling: state.config.runtimeCeiling,\n        maxFolders: state.config.maxFolders,\n        maxJobs: state.config.maxJobs,\n        maxOutputRows: state.config.maxOutputRows\n      }\n    }\n  });",
+            "language": "javascript",
+            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+           }
+          },
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Finalize_Batch_Report\": $output } }"
+          },
+          "metadata": {
+           "activityType": "JsInvoke",
+           "displayName": "Build health/ambiguous/coverage report",
+           "fullName": "JsInvoke"
+          }
+         }
+        }
+       ],
+       "catch": {
+        "as": "batchError",
+        "do": [
+         {
+          "Build_Batch_Fatal_Report": {
+           "run": {
+            "script": {
+             "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):\\/\\//gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \"://\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst error = untyped($batchError) ?? {};\n  const detail = String(error?.title ?? error?.detail ?? error?.message ?? \"\");\n  const match = detail.match(/EHB_BATCH:([^\\n]+)/);\n  const message = (match ? match[1] : \"The estate health batch could not start or complete.\").trim().slice(0, 500);\n  return defang({\n    healthySummary: { successful: 0, faulted: 0, total: 0, samples: { successful: [], faulted: [] } },\n    ambiguousSummary: { total: 0, byState: {}, samples: [], note: \"Ambiguous means the Robot job execution status could not be reconciled to a definitive Successful/Faulted outcome (non-terminal or unmapped Orchestrator job State) -- this tool never fabricates a business-outcome conclusion.\" },\n    coverage: {\n      complete: false,\n      reason: \"WORKFLOW_EXECUTION_FAILED: \" + message,\n      reasons: [\"WORKFLOW_EXECUTION_FAILED\"],\n      folderScope: \"\",\n      foldersScanned: 0,\n      foldersPages: 0,\n      foldersComplete: false,\n      jobsScanned: 0,\n      jobsPages: 0,\n      jobsComplete: false,\n      elapsedSeconds: 0,\n      ceilings: {}\n    }\n  });",
+             "language": "javascript",
+             "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$batchError\": $batchError,\n}}"
+            }
+           },
+           "export": {
+            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Build_Batch_Fatal_Report\": $output } }"
+           },
+           "metadata": {
+            "activityType": "JsInvoke",
+            "displayName": "Build sanitized fatal coverage report",
+            "fullName": "JsInvoke"
+           }
+          }
+         }
+        ]
+       },
+       "export": {
+        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Batch_Collector_Try_Catch\": $output } }"
+       },
+       "metadata": {
+        "activityType": "TryCatch",
+        "displayName": "Collect Estate Health safely",
+        "fullName": "TryCatch"
+       }
+      }
+     },
+     {
+      "Response_1": {
+       "response": "${$context.outputs?.[\"Finalize_Batch_Report\"] ?? $context.outputs?.Build_Batch_Fatal_Report}",
+       "markJobAsFailed": false,
+       "then": "end",
+       "export": {
+        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response_1\": $output } }"
+       },
+       "metadata": {
+        "activityType": "Response",
+        "displayName": "Response",
+        "fullName": "Response"
+       }
+      }
+     }
+    ],
+    "metadata": {
+     "activityType": "Sequence",
+     "displayName": "Sequence",
+     "fullName": "Sequence"
+    }
+   }
+  }
+ ],
+ "evaluate": {
+  "mode": "strict",
+  "language": "javascript"
+ }
+}
