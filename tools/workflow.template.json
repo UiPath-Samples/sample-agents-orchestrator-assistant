@@ -1,0 +1,234 @@
+{
+  "document": {
+    "dsl": "1.0.0",
+    "name": "Workflow",
+    "version": "0.0.1",
+    "namespace": "default",
+    "metadata": {
+      "variables": []
+    }
+  },
+  "input": {
+    "schema": {
+      "format": "json",
+      "document": "__INPUT_SCHEMA__"
+    }
+  },
+  "output": {
+    "schema": {
+      "format": "json",
+      "document": "__OUTPUT_SCHEMA__"
+    }
+  },
+  "do": [
+    {
+      "Sequence_1": {
+        "do": [
+          {
+            "WorkflowStart": {
+              "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+              "output": {
+                "as": "${$input}"
+              },
+              "export": {
+                "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+              },
+              "metadata": {
+                "activityType": "Assign",
+                "displayName": "Workflow start",
+                "fullName": "Assign",
+                "isTransparent": true
+              }
+            }
+          },
+          {
+            "Validate": {
+              "run": {
+                "script": {
+                  "code": "__VALIDATE__",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                }
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Validate\": $output } }"
+              },
+              "metadata": {
+                "activityType": "JsInvoke",
+                "displayName": "Validate the request",
+                "fullName": "JsInvoke"
+              }
+            }
+          },
+          {
+            "If_Ready#Wrapper": {
+              "do": [
+                {
+                  "If_Ready": {
+                    "switch": [
+                      {
+                        "case": {
+                          "when": "${Boolean($context.outputs?.Validate?.ready)}",
+                          "then": "If_Ready#Then"
+                        }
+                      },
+                      {
+                        "default": {
+                          "then": "If_Ready#Else"
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "displayName": "If the request is ready"
+                    }
+                  }
+                },
+                {
+                  "If_Ready#Then": {
+                    "do": [
+                      {
+                        "Try": {
+                          "try": [
+                            {
+                              "Orchestrator_GET": {
+                                "call": "UiPath.IntSvc",
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Orchestrator_GET\": { statusCode: $output?.statusCode, content: $output?.content } } }"
+                                },
+                                "with": {
+                                  "connector": "uipath-uipath-orchestrator",
+                                  "connectionId": "__CONNECTION_KEY__",
+                                  "connectionResourceId": "__CONNECTION_KEY__",
+                                  "proxyToVendorAPI": true,
+                                  "method": "POST",
+                                  "endpoint": "/http-request",
+                                  "headers": {
+                                    "Content-Type": "application/json"
+                                  },
+                                  "bodyParameters": {
+                                    "method": "GET",
+                                    "url": "${String($context.outputs?.Validate?.endpoint ?? '')}",
+                                    "headers": "${$context.outputs?.Validate?.headers ?? {}}",
+                                    "query": "${$context.outputs?.Validate?.query ?? {}}"
+                                  }
+                                },
+                                "metadata": {
+                                  "activityType": "Connector",
+                                  "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                                  "displayName": "UiPath Orchestrator HTTP Request",
+                                  "fullName": "Connector",
+                                  "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                                  "assemblyQualifiedName": "Connector"
+                                }
+                              }
+                            }
+                          ],
+                          "catch": {
+                            "as": "workflowError",
+                            "do": [
+                              {
+                                "Record_Error": {
+                                  "run": {
+                                    "script": {
+                                      "code": "// Studio Web types $workflowError as {}; reading it through this keeps the\n  // property reads below from being flagged.\n  const untyped = function (value) { return value; };\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : (typeof value === \"string\" ? value : (() => { try { return JSON.stringify(value); } catch (e) { return String(value); } })());\n  const clean = value => text(value).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \");\n  const candidates = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status, error?.statusCode];\n  let statusCode = candidates.map(candidate => Number(candidate)).find(candidate => Number.isInteger(candidate) && candidate >= 100 && candidate <= 599) ?? 0;\n  const parts = [error?.message, error?.title, error?.detail, error?.data?.cause?.message, error?.data?.message, error?.data?.detail].map(clean).filter(Boolean);\n  const corpus = parts.join(\" | \");\n  const statusMatch = corpus.match(/HTTP Status:\\s*(\\d{3})\\s*-\\s*([^{|]*)/i);\n  if (statusMatch) statusCode = Number(statusMatch[1]);\n  let upstreamMessage = statusMatch ? statusMatch[2].trim().replace(/\\.$/, \"\").slice(0, 300) : \"\";\n  let upstreamErrorCode = null;\n  const bodyStart = corpus.indexOf(\"{\", statusMatch ? statusMatch.index : 0);\n  if (bodyStart >= 0) {\n    const slice = corpus.slice(bodyStart);\n    let body = null;\n    for (let close = slice.lastIndexOf(\"}\"); close > 0 && !body; close = slice.lastIndexOf(\"}\", close - 1)) {\n      try { body = JSON.parse(slice.slice(0, close + 1)); } catch (e) { body = null; }\n    }\n    if (body && typeof body === \"object\") {\n      if (body.message) upstreamMessage = clean(body.message).slice(0, 300);\n      if (body.errorCode !== undefined && body.errorCode !== null) upstreamErrorCode = Number.isFinite(Number(body.errorCode)) ? Number(body.errorCode) : clean(body.errorCode);\n    } else {\n      const messageMatch = slice.match(/\"message\"\\s*:\\s*\"([^\"]*)\"/);\n      if (messageMatch) upstreamMessage = messageMatch[1].slice(0, 300);\n      const codeMatch = slice.match(/\"errorCode\"\\s*:\\s*\"?(\\d+)/);\n      if (codeMatch) upstreamErrorCode = Number(codeMatch[1]);\n    }\n  }\n  const summary = (parts[0] || \"\").slice(0, 300);\n  return {\n    statusCode: statusCode,\n    message: upstreamMessage || summary || \"The Orchestrator request failed.\",\n    errorCode: upstreamErrorCode\n  };",
+                                      "language": "javascript",
+                                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                                    }
+                                  },
+                                  "export": {
+                                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Record_Error\": $output } }"
+                                  },
+                                  "metadata": {
+                                    "activityType": "JsInvoke",
+                                    "displayName": "Record the upstream error",
+                                    "fullName": "JsInvoke"
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "export": {
+                            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Try\": $output } }"
+                          },
+                          "metadata": {
+                            "activityType": "TryCatch",
+                            "displayName": "Send the GET request",
+                            "fullName": "TryCatch"
+                          }
+                        }
+                      }
+                    ],
+                    "then": "exit"
+                  }
+                },
+                {
+                  "If_Ready#Else": {
+                    "do": [
+                      {
+                        "empty": {
+                          "set": "${null}"
+                        }
+                      }
+                    ],
+                    "then": "exit"
+                  }
+                }
+              ],
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Ready\": $output } }"
+              },
+              "metadata": {
+                "activityType": "If",
+                "displayName": "If the request is ready",
+                "fullName": "If"
+              }
+            }
+          },
+          {
+            "Shape": {
+              "run": {
+                "script": {
+                  "code": "__SHAPE__",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                }
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Shape\": $output } }"
+              },
+              "metadata": {
+                "activityType": "JsInvoke",
+                "displayName": "Shape the tool output",
+                "fullName": "JsInvoke"
+              }
+            }
+          },
+          {
+            "Response": {
+              "response": "${$context.outputs.Shape}",
+              "markJobAsFailed": false,
+              "then": "end",
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response\": $output } }"
+              },
+              "metadata": {
+                "activityType": "Response",
+                "displayName": "Response",
+                "fullName": "Response"
+              }
+            }
+          }
+        ],
+        "metadata": {
+          "activityType": "Sequence",
+          "displayName": "Sequence",
+          "fullName": "Sequence"
+        }
+      }
+    }
+  ],
+  "evaluate": {
+    "mode": "strict",
+    "language": "javascript"
+  }
+}

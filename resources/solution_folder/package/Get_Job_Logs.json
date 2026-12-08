@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Job_Logs",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "9d54228a-dbbd-4c3b-9d7e-825a8ebfddc4",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Job_Logs"
+    },
+    "locks": [],
+    "key": "b2282295-da53-4ec4-9d71-ccfd59766d7a",
+    "files": []
+  }
+}

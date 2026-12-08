@@ -1,0 +1,6 @@
+{
+  "ProjectType": "Api",
+  "Name": "Job_Signal_Batch",
+  "Description": null,
+  "MainFile": "Workflow.json"
+}

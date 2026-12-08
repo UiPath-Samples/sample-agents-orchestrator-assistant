@@ -1,0 +1,64 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Packages",
+    "kind": "process",
+    "type": "api",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "a7657934-ebea-40c0-bd37-0d210223d57a",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Get_Packages"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "Connection",
+        "bindingKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "UiPath Orchestrator HTTP Request",
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true",
+          "connector": "uipath-uipath-orchestrator",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-orchestrator",
+        "resourceKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "resourceName": "UiPath Orchestrator",
+        "folderKey": "266a0d11-5995-5740-50a6-d54ca13f62c8"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Api",
+      "name": "Get_Packages",
+      "package": {
+        "key": "fbdbf3f8-7b03-4af3-aaa6-a6da235f819b"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"content/Workflow.json\",\n      \"uniqueId\": \"e0cd2703-da80-53ab-98d1-f66ce9eed71e\",\n      \"type\": \"Api\",\n      \"input\": {\n        \"type\": \"object\",\n        \"title\": \"Inputs\",\n        \"properties\": {\n          \"FolderId\": {\n            \"type\": \"integer\",\n            \"title\": \"Folder Id\",\n            \"description\": \"Optional; without it the list covers every folder the connection can see. The numeric Id of the folder to read, from Get_Folders. Sent as the X-UIPATH-OrganizationUnitId header.\"\n          },\n          \"Id\": {\n            \"type\": \"string\",\n            \"title\": \"Id\",\n            \"description\": \"Reads one record by its key instead of a list (the record's text Id). Cannot be combined with Filter, OrderBy, Top or Skip.\"\n          },\n          \"Filter\": {\n            \"type\": \"string\",\n            \"title\": \"Filter\",\n            \"description\": \"OData $filter expression. Filterable fields: Id, Title, Version, IsLatestVersion, IsActive, PackageType, TargetFramework, Published. Strings in single quotes; GUIDs and UTC timestamps bare; no navigation paths.\"\n          },\n          \"Select\": {\n            \"type\": \"string\",\n            \"title\": \"Select\",\n            \"description\": \"Comma-separated fields to return. Default: Key, Title, Version, IsLatestVersion, PackageType, TargetFramework, Published. All fields: Key, Id, Title, Version, IsLatestVersion, IsActive, PackageType, ProjectType, TargetFramework, Published, Authors, Description.\"\n          },\n          \"OrderBy\": {\n            \"type\": \"string\",\n            \"title\": \"Order by\",\n            \"description\": \"OData $orderby, for example \\\"Title desc\\\". Sortable fields: Title, Version, Published.\"\n          },\n          \"Top\": {\n            \"type\": \"integer\",\n            \"title\": \"Top\",\n            \"description\": \"Page size, 1 to 1000. Default 50.\"\n          },\n          \"Skip\": {\n            \"type\": \"integer\",\n            \"title\": \"Skip\",\n            \"description\": \"Rows to skip; pass NextSkip from the previous result to read the next page. Default 0.\"\n          }\n        },\n        \"required\": []\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"title\": \"Outputs\",\n        \"properties\": {\n          \"Ok\": {\n            \"type\": \"boolean\",\n            \"description\": \"True when the read succeeded; false when Error says why it did not.\"\n          },\n          \"Items\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"object\",\n              \"additionalProperties\": true\n            },\n            \"description\": \"The rows read (one row for an Id read), with the selected fields only. Keys whose names look like secrets are removed at any depth.\"\n          },\n          \"Count\": {\n            \"type\": \"integer\",\n            \"nullable\": true,\n            \"description\": \"Total rows matching the request across all pages, as Orchestrator counts them; null when unknown.\"\n          },\n          \"NextSkip\": {\n            \"type\": \"integer\",\n            \"nullable\": true,\n            \"description\": \"The Skip value for the next page; null when there are no more rows.\"\n          },\n          \"Truncated\": {\n            \"type\": \"boolean\",\n            \"description\": \"True when rows were left out to keep the output under the size limit; continue with NextSkip.\"\n          },\n          \"Error\": {\n            \"type\": \"object\",\n            \"nullable\": true,\n            \"description\": \"Null on success. Otherwise Code, Message and Hint. Codes: UNKNOWN_INPUT, INVALID_FOLDER, MISSING_FOLDER, INVALID_SELECT_FIELD, INVALID_ID, MISSING_INPUT, INVALID_FILTER_FIELD, INVALID_FILTER_LITERAL, INVALID_FILTER_ENUM, INVALID_ORDERBY_FIELD, INVALID_TOP, INVALID_SKIP, UPSTREAM_<status>, UPSTREAM_ERROR, UPSTREAM_UNEXPECTED, ROW_TOO_LARGE, INTERNAL_ERROR. UPSTREAM_<status> carries Orchestrator's HTTP status, for example UPSTREAM_403, with Orchestrator's own message.\",\n            \"properties\": {\n              \"Code\": {\n                \"type\": \"string\",\n                \"description\": \"The error code.\"\n              },\n              \"Message\": {\n                \"type\": \"string\",\n                \"description\": \"What went wrong.\"\n              },\n              \"Hint\": {\n                \"type\": \"string\",\n                \"description\": \"What to do next.\"\n              }\n            }\n          }\n        }\n      }\n    }\n  ]\n}\n",
+      "entryPointName": "content/Workflow.json",
+      "entryPointUniqueId": "e0cd2703-da80-53ab-98d1-f66ce9eed71e"
+    },
+    "locks": [],
+    "key": "39cb9ee6-bc84-4348-9d4a-090c60c9afe2",
+    "files": []
+  }
+}

@@ -1,0 +1,170 @@
+{
+  "$resourceType": "mcp",
+  "id": "0e460ed1-9feb-50d6-bfcd-346de4edac69",
+  "name": "uipath-docs",
+  "description": "Answers questions from UiPath product documentation, with citations.",
+  "slug": "uipath-docs",
+  "folderPath": "solution_folder",
+  "availableTools": [
+    {
+      "name": "SearchDocumentation",
+      "description": "Search UiPath documentation and get an AI-generated answer with citations\nSearches the UiPath documentation vector database for relevant content chunks, generates an answer using an LLM based on those chunks, and returns the answer with source citations. Use this to answer questions about UiPath products, features, and how-to guides.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Unique user session ID for tracking conversation context.",
+            "name": "session_id"
+          },
+          "question": {
+            "type": "string",
+            "description": "The question to search for in UiPath documentation. The system will find relevant documentation chunks and generate an AI answer.",
+            "name": "question"
+          },
+          "locale": {
+            "type": "string",
+            "description": "Locale for warnings/disclaimers/hardcoded values in the response. The GPT answer itself will be in the user's question locale. Default: 'en'.",
+            "enum": [
+              "en",
+              "de",
+              "es-MX",
+              "es",
+              "fr",
+              "ja",
+              "ko",
+              "pt-BR",
+              "pt",
+              "tr",
+              "zh-CN",
+              "zh-TW"
+            ],
+            "name": "locale"
+          },
+          "filter": {
+            "type": "object",
+            "description": "Filter to control the search area in the documentation database",
+            "properties": {
+              "products": {
+                "type": "array",
+                "description": "List of UiPath product slugs to include in search (e.g., 'orchestrator', 'studio', 'action-center', 'activities'). By default includes all products.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "delivery_options": {
+                "type": "array",
+                "description": "List of delivery option slugs to include (e.g., 'automation-cloud', 'automation-suite', 'standalone'). By default includes all.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "versions": {
+                "type": "array",
+                "description": "List of version slugs to include (e.g., 'latest', '2022.10', '2023.4'). By default includes all versions.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "search_relevant_products": {
+                "type": "boolean",
+                "description": "If true, expands search to include related products (e.g., searching 'activities' also searches 'studio' and 'studiox'). Default: false."
+              },
+              "extract_filter_from_question": {
+                "type": "boolean",
+                "description": "If true, Docs AI will automatically extract metadata filters from the question text (e.g., product names, versions). Default: false."
+              },
+              "exclude_products": {
+                "type": "array",
+                "description": "List of product slugs to exclude from search. Takes precedence over 'products' filter.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "exclude_delivery_options": {
+                "type": "array",
+                "description": "List of delivery option slugs to exclude from search. Takes precedence over 'delivery_options' filter.",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "name": "filter"
+          },
+          "min_ntokens": {
+            "type": "integer",
+            "description": "Minimum number of embedding tokens for document chunks to be included. Chunks below this value are excluded. Must be >= 1. Default: 50.",
+            "name": "min_ntokens"
+          },
+          "sources": {
+            "type": "array",
+            "description": "Data sources to include in search. Default: ['docs']. Options: 'docs' (documentation pages), 'technical_solution_articles' (customer portal articles).",
+            "items": {
+              "type": "string",
+              "enum": [
+                "docs",
+                "technical_solution_articles"
+              ]
+            },
+            "name": "sources"
+          },
+          "source_with_title": {
+            "type": "boolean",
+            "description": "If true, sources in the response will contain JSON objects with 'title' and 'url' instead of plain URL strings. Default: false.",
+            "name": "source_with_title"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "query_id": {
+            "type": "string",
+            "description": "Unique query ID for this search. Use this ID when submitting feedback via the SubmitDocsFeedback tool."
+          },
+          "text": {
+            "type": "string",
+            "description": "AI-generated answer based on the relevant documentation chunks."
+          },
+          "sources": {
+            "type": "array",
+            "description": "List of documentation sources used to generate the answer. Plain URL strings when source_with_title is false (default), or objects with 'title' and 'url' fields when true.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "Source URL when source_with_title is false (default)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "Title of the documentation source."
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "URL of the documentation source."
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "url"
+                  ],
+                  "additionalProperties": true
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  ],
+  "solutionProperties": {
+    "resourceKey": "7d3eea46-65e3-4a9b-b9ba-5546ae50e847"
+  }
+}

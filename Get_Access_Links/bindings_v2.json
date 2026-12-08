@@ -1,0 +1,24 @@
+{
+  "version": "2.0",
+  "resources": [
+    {
+      "resource": "Connection",
+      "key": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+      "activityId": "Current_User_GET",
+      "activityDisplayName": "UiPath Orchestrator HTTP Request",
+      "value": {
+        "ConnectionId": {
+          "defaultValue": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+          "isExpression": false
+        }
+      },
+      "metadata": {
+        "UseConnectionService": "true",
+        "Connector": "uipath-uipath-orchestrator",
+        "ActivityName": "UiPath Orchestrator HTTP Request",
+        "BindingsVersion": "2.2",
+        "SolutionsSupport": "true"
+      }
+    }
+  ]
+}

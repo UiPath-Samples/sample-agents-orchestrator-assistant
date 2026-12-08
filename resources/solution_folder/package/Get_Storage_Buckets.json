@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Storage_Buckets",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "e5378851-06de-4cc6-b274-7a189a3b255b",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Storage_Buckets"
+    },
+    "locks": [],
+    "key": "00daefa0-838e-4431-942b-15b76c0aede8",
+    "files": []
+  }
+}

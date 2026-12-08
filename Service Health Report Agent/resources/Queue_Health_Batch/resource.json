@@ -1,0 +1,141 @@
+{
+  "$resourceType": "tool",
+  "id": "7f8aff0d-b6b6-5b7e-8eaa-b5e703307d0b",
+  "referenceKey": "d07a6453-cc9e-4509-8a5a-dd4080bf4734",
+  "name": "Queue_Health_Batch",
+  "type": "api",
+  "description": "Report which queues need attention now. Sweeps queue definitions tenant-wide and then their items, flagging items stuck In Progress beyond the queue's SLA or the age fallback when no SLA is configured, abandoned items, retries exhausted against the queue's own maximum, breached due or risk dates, and stale backlogs, together with estate-wide processing-exception signatures built from each exception's reason and details. Successful and Deleted items are excluded deliberately and that exclusion is reported. Read-only.",
+  "location": "solution",
+  "isEnabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "LookbackDays": {
+        "type": "integer",
+        "title": "Lookback days",
+        "description": "How far back Failed, Abandoned and Retried items are read. New and In Progress items count whatever their age. Defaults to 7.",
+        "default": 7
+      },
+      "To": {
+        "type": "string",
+        "title": "Window end",
+        "description": "Optional ISO-8601 UTC end of the window. Defaults to now."
+      },
+      "StuckHours": {
+        "type": "integer",
+        "title": "Stuck hours",
+        "description": "How long an In Progress item may run before it is called stuck, when the queue has no SLA configured. Defaults to 24.",
+        "default": 24
+      },
+      "BacklogAgeHours": {
+        "type": "integer",
+        "title": "Backlog age hours",
+        "description": "Age of the oldest New item that makes a backlog stale. Defaults to 24.",
+        "default": 24
+      },
+      "PageSize": {
+        "type": "integer",
+        "title": "Page size",
+        "description": "Rows per page for queue definitions. Defaults to 200.",
+        "default": 200
+      },
+      "ItemPageSize": {
+        "type": "integer",
+        "title": "Item page size",
+        "description": "Rows per page for queue items. Orchestrator rejects more than 100. Defaults to 100.",
+        "default": 100
+      },
+      "MaxPages": {
+        "type": "integer",
+        "title": "Maximum pages",
+        "description": "Page ceiling per paged phase. Defaults to 50.",
+        "default": 50
+      },
+      "MaxQueues": {
+        "type": "integer",
+        "title": "Maximum queues",
+        "description": "Queue ceiling. Defaults to 200.",
+        "default": 200
+      },
+      "MaxItems": {
+        "type": "integer",
+        "title": "Maximum items",
+        "description": "Item ceiling across the sweep. Defaults to 20000.",
+        "default": 20000
+      },
+      "MaxRuntimeSeconds": {
+        "type": "integer",
+        "title": "Maximum runtime",
+        "description": "Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.",
+        "default": 300
+      },
+      "MaxRows": {
+        "type": "integer",
+        "title": "Maximum rows",
+        "description": "Queue rows and exception rows returned. Defaults to 50.",
+        "default": 50
+      },
+      "MaxSamples": {
+        "type": "integer",
+        "title": "Maximum samples",
+        "description": "Item references sampled per queue. Defaults to 5.",
+        "default": 5
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "Succeeded": {
+        "type": "boolean",
+        "description": "True when every queue was swept without error."
+      },
+      "Window": {
+        "type": "object",
+        "description": "The item window actually analysed.",
+        "additionalProperties": true
+      },
+      "Totals": {
+        "type": "object",
+        "description": "Queues discovered and swept, items scanned, and estate-wide counts per finding.",
+        "additionalProperties": true
+      },
+      "Queues": {
+        "type": "array",
+        "description": "Queues needing attention, ranked, each with its reasons, backlog age, stuck and abandoned counts and top exception.",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "Exceptions": {
+        "type": "array",
+        "description": "Estate-wide processing-exception signatures ranked by frequency.",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "Coverage": {
+        "type": "object",
+        "description": "Completeness, queues swept versus discovered, deliberately excluded statuses, ceilings and per-queue errors.",
+        "additionalProperties": true
+      },
+      "Error": {
+        "type": "object",
+        "description": "Structured error when the scan could not run.",
+        "additionalProperties": true
+      }
+    }
+  },
+  "settings": {},
+  "guardrail": {
+    "policies": []
+  },
+  "argumentProperties": {},
+  "properties": {
+    "processName": "Queue_Health_Batch",
+    "folderPath": "solution_folder"
+  }
+}

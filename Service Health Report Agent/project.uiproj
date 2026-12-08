@@ -1,0 +1,6 @@
+{
+  "ProjectType": "Agent",
+  "Name": "Service Health Report Agent",
+  "Description": "Autonomous, read-only service health reporter: sweeps job, trigger and queue summaries for the whole tenant or a folder set over a window (default the last 24 hours) and returns a grounded Markdown report with coverage. Runs with no inputs; callable from the Orchestrator Assistant and schedulable on its own.",
+  "MainFile": null
+}

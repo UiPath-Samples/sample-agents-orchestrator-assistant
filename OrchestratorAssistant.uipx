@@ -1,0 +1,107 @@
+{
+  "DocVersion": "1.0.0",
+  "StudioMinVersion": "2025.10.0",
+  "SolutionId": "9fcf8c53-c9ea-4a1c-b2ed-304d5117e27b",
+  "Projects": [
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Assets/project.uiproj",
+      "Id": "a9a28bdb-ae44-451e-8175-3a612f0b6ca2"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Folders/project.uiproj",
+      "Id": "3546b235-e37c-466d-9a69-72771cd027a8"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Job_Logs/project.uiproj",
+      "Id": "9d54228a-dbbd-4c3b-9d7e-825a8ebfddc4"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Jobs/project.uiproj",
+      "Id": "4c59bcce-906f-4901-8e5e-2110cb298632"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Machines/project.uiproj",
+      "Id": "fb309bc9-e5f1-451e-9ae8-90cf74c9a527"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Packages/project.uiproj",
+      "Id": "a7657934-ebea-40c0-bd37-0d210223d57a"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Processes/project.uiproj",
+      "Id": "279ab2d4-b098-4dfc-bd62-f9fac44a079b"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Queue_Items/project.uiproj",
+      "Id": "9366883b-3a9b-47ef-96bb-5b9d177776f4"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Queues/project.uiproj",
+      "Id": "7b6138ed-96ac-4c86-aa7c-c1d3acf1e27a"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Robots/project.uiproj",
+      "Id": "e8d5d1b6-718b-49b5-a197-5194e19e65ed"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Sessions/project.uiproj",
+      "Id": "f333947d-a7b1-458c-8998-5a23ba22a3fd"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Storage_Buckets/project.uiproj",
+      "Id": "e5378851-06de-4cc6-b274-7a189a3b255b"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Triggers/project.uiproj",
+      "Id": "d8af925c-c229-4ba3-a23a-25e5fc6dd4d1"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Job_Signal_Batch/project.uiproj",
+      "Id": "a4adda43-a52b-4094-b82a-5682f855c8a5"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Trigger_Misfire_Batch/project.uiproj",
+      "Id": "856f424c-da68-4728-97d3-ec6f5a709b2d"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Queue_Health_Batch/project.uiproj",
+      "Id": "a5326bec-05dc-4017-a3b8-f141d2bb3f53"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Estate_Health_Batch/project.uiproj",
+      "Id": "624b9e98-d439-4f50-a154-cbad5a102a20"
+    },
+    {
+      "Type": "Agent",
+      "ProjectRelativePath": "Service Health Report Agent/project.uiproj",
+      "Id": "01a4520b-c7fb-4677-a807-566910d1e69f"
+    },
+    {
+      "Type": "Agent",
+      "ProjectRelativePath": "Orchestrator Assistant/project.uiproj",
+      "Id": "6b1f6890-c5da-4824-bf1e-280201e49261"
+    },
+    {
+      "Type": "Api",
+      "ProjectRelativePath": "Get_Access_Links/project.uiproj",
+      "Id": "b46c4628-f14c-4d07-a7ff-d57468446b69"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Queue_Health_Batch",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "a5326bec-05dc-4017-a3b8-f141d2bb3f53",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Queue_Health_Batch"
+    },
+    "locks": [],
+    "key": "bfb35f7e-0f51-49b3-9e84-3e86a9320266",
+    "files": []
+  }
+}

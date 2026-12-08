@@ -1,0 +1,5 @@
+{
+  "Name": "Get_Storage_Buckets",
+  "ProjectType": "Api",
+  "MainFile": "Workflow.json"
+}

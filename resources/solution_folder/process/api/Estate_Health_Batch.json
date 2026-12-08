@@ -1,0 +1,64 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Estate_Health_Batch",
+    "kind": "process",
+    "type": "api",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "624b9e98-d439-4f50-a154-cbad5a102a20",
+    "isOverridable": true,
+    "dependencies": [
+      {
+        "kind": "package",
+        "name": "Estate_Health_Batch"
+      }
+    ],
+    "runtimeDependencies": [
+      {
+        "bindingType": "Connection",
+        "bindingKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "bindingValues": {
+          "connectionId": {
+            "defaultValue": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+            "isExpression": false
+          }
+        },
+        "bindingMetadata": {
+          "activityName": "Batch: fetch Folders page",
+          "bindingsVersion": "2.2",
+          "solutionsSupport": "true",
+          "connector": "uipath-uipath-orchestrator",
+          "useConnectionService": "true"
+        },
+        "resourceKind": "Connection",
+        "resourceType": "uipath-uipath-orchestrator",
+        "resourceKey": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+        "resourceName": "UiPath Orchestrator",
+        "folderKey": "266a0d11-5995-5740-50a6-d54ca13f62c8"
+      }
+    ],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "type": "Api",
+      "name": "Estate_Health_Batch",
+      "package": {
+        "key": "4aad959c-aa54-417b-9817-dbbf10cbe44a"
+      },
+      "targetFrameworkValue": "Portable",
+      "retentionAction": "Delete",
+      "retentionPeriod": 30,
+      "staleRetentionAction": "Delete",
+      "staleRetentionPeriod": 180,
+      "entryPoints": "{\n  \"$schema\": \"https://cloud.uipath.com/draft/2024-12/entry-point\",\n  \"$id\": \"entry-points.json\",\n  \"entryPoints\": [\n    {\n      \"filePath\": \"content/Workflow.json\",\n      \"uniqueId\": \"106ea128-d43a-566c-93b7-8f7296028340\",\n      \"type\": \"Api\",\n      \"input\": {\n        \"type\": \"object\",\n        \"title\": \"Estate Health Batch inputs\",\n        \"description\": \"Deterministically reconcile Robot job execution status across a bounded Orchestrator folder scope. Never scans beyond folderScope; halts and reports partial coverage on any page/runtime/output ceiling hit.\",\n        \"properties\": {\n          \"folderScope\": {\n            \"type\": \"string\",\n            \"description\": \"Orchestrator folder path to scan, as FullyQualifiedName gives it (e.g. 'Shared/Automation'). The folder itself and its subfolders are scanned (FullyQualifiedName equal to it, or starting with it plus '/'), and jobs within them; a sibling such as 'Shared/Automation-Archive' is not.\"\n          },\n          \"pageCeiling\": {\n            \"type\": \"integer\",\n            \"default\": 50,\n            \"minimum\": 1,\n            \"maximum\": 500,\n            \"description\": \"Maximum OData pages fetched per loop (Folders resolution and Jobs accumulation are each independently bounded by this ceiling).\"\n          },\n          \"runtimeCeiling\": {\n            \"type\": \"integer\",\n            \"default\": 300,\n            \"minimum\": 30,\n            \"maximum\": 480,\n            \"description\": \"Maximum wall-clock seconds, 30 to 480, before the batch halts and reports partial coverage. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.\"\n          },\n          \"folderPageSize\": {\n            \"type\": \"integer\",\n            \"default\": 100,\n            \"minimum\": 1,\n            \"maximum\": 100\n          },\n          \"jobPageSize\": {\n            \"type\": \"integer\",\n            \"default\": 100,\n            \"minimum\": 1,\n            \"maximum\": 100\n          },\n          \"maxFolders\": {\n            \"type\": \"integer\",\n            \"default\": 200,\n            \"minimum\": 1,\n            \"maximum\": 2000,\n            \"description\": \"Output ceiling on the number of distinct folder IDs collected under folderScope.\"\n          },\n          \"maxJobs\": {\n            \"type\": \"integer\",\n            \"default\": 5000,\n            \"minimum\": 1,\n            \"maximum\": 100000,\n            \"description\": \"Output ceiling on the number of jobs classified across the resolved folders.\"\n          },\n          \"maxOutputRows\": {\n            \"type\": \"integer\",\n            \"default\": 200,\n            \"minimum\": 0,\n            \"maximum\": 2000,\n            \"description\": \"Maximum total evidence sample rows returned across healthySummary/ambiguousSummary samples (counts are never truncated by this ceiling, only the illustrative samples).\"\n          },\n          \"samplePerCategory\": {\n            \"type\": \"integer\",\n            \"default\": 10,\n            \"minimum\": 0,\n            \"maximum\": 50,\n            \"description\": \"Maximum evidence sample rows kept per classification category (successful / faulted / ambiguous).\"\n          }\n        },\n        \"required\": [\n          \"folderScope\"\n        ],\n        \"additionalProperties\": false\n      },\n      \"output\": {\n        \"type\": \"object\",\n        \"title\": \"Estate Health Batch result\",\n        \"description\": \"Robot job-execution health reconciliation, bounded to folderScope. Never claims a settled business outcome -- only Robot-execution-status reconciliation (successful/faulted are knowable; everything else is ambiguous).\",\n        \"properties\": {\n          \"healthySummary\": {\n            \"type\": \"object\",\n            \"description\": \"Counts and bounded evidence samples for jobs whose Robot execution status is definitively knowable (Successful or Faulted).\",\n            \"properties\": {\n              \"successful\": {\n                \"type\": \"integer\"\n              },\n              \"faulted\": {\n                \"type\": \"integer\"\n              },\n              \"total\": {\n                \"type\": \"integer\"\n              },\n              \"samples\": {\n                \"type\": \"object\",\n                \"properties\": {\n                  \"successful\": {\n                    \"type\": \"array\",\n                    \"items\": {\n                      \"type\": \"object\",\n                      \"additionalProperties\": true\n                    }\n                  },\n                  \"faulted\": {\n                    \"type\": \"array\",\n                    \"items\": {\n                      \"type\": \"object\",\n                      \"additionalProperties\": true\n                    }\n                  }\n                },\n                \"additionalProperties\": false\n              }\n            },\n            \"required\": [\n              \"successful\",\n              \"faulted\",\n              \"total\",\n              \"samples\"\n            ],\n            \"additionalProperties\": false\n          },\n          \"ambiguousSummary\": {\n            \"type\": \"object\",\n            \"description\": \"Counts and bounded evidence samples for jobs whose Robot execution status could not be reconciled to Successful/Faulted (non-terminal or unmapped state). Never a fabricated business-outcome conclusion.\",\n            \"properties\": {\n              \"total\": {\n                \"type\": \"integer\"\n              },\n              \"byState\": {\n                \"type\": \"object\",\n                \"additionalProperties\": true\n              },\n              \"samples\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"object\",\n                  \"additionalProperties\": true\n                }\n              },\n              \"note\": {\n                \"type\": \"string\"\n              }\n            },\n            \"required\": [\n              \"total\",\n              \"byState\",\n              \"samples\",\n              \"note\"\n            ],\n            \"additionalProperties\": false\n          },\n          \"coverage\": {\n            \"type\": \"object\",\n            \"description\": \"Explicit scan-coverage report. complete is false, with a specific reason, on any page/runtime/output ceiling hit or upstream error -- never silently reported as complete.\",\n            \"properties\": {\n              \"complete\": {\n                \"type\": \"boolean\"\n              },\n              \"reason\": {\n                \"type\": \"string\"\n              },\n              \"reasons\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"folderScope\": {\n                \"type\": \"string\"\n              },\n              \"foldersScanned\": {\n                \"type\": \"integer\"\n              },\n              \"foldersPages\": {\n                \"type\": \"integer\"\n              },\n              \"foldersComplete\": {\n                \"type\": \"boolean\"\n              },\n              \"jobsScanned\": {\n                \"type\": \"integer\"\n              },\n              \"jobsPages\": {\n                \"type\": \"integer\"\n              },\n              \"jobsComplete\": {\n                \"type\": \"boolean\"\n              },\n              \"elapsedSeconds\": {\n                \"type\": \"integer\"\n              },\n              \"ceilings\": {\n                \"type\": \"object\",\n                \"additionalProperties\": true\n              }\n            },\n            \"required\": [\n              \"complete\",\n              \"reason\",\n              \"reasons\",\n              \"folderScope\",\n              \"foldersScanned\",\n              \"foldersPages\",\n              \"foldersComplete\",\n              \"jobsScanned\",\n              \"jobsPages\",\n              \"jobsComplete\",\n              \"elapsedSeconds\",\n              \"ceilings\"\n            ],\n            \"additionalProperties\": false\n          }\n        },\n        \"required\": [\n          \"healthySummary\",\n          \"ambiguousSummary\",\n          \"coverage\"\n        ],\n        \"additionalProperties\": false\n      }\n    }\n  ]\n}\n",
+      "entryPointName": "content/Workflow.json",
+      "entryPointUniqueId": "106ea128-d43a-566c-93b7-8f7296028340"
+    },
+    "locks": [],
+    "key": "b81d5c17-1746-4190-b888-4f129ccc5c93",
+    "files": []
+  }
+}

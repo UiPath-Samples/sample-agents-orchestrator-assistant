@@ -1,0 +1,984 @@
+{
+ "document": {
+  "dsl": "1.0.0",
+  "name": "Workflow",
+  "version": "0.0.1",
+  "namespace": "default",
+  "metadata": {
+   "variables": []
+  }
+ },
+ "httpRetryConfig": {
+  "maxRetries": 3,
+  "delayMs": 1000,
+  "networkErrors": true,
+  "statusCodes": [
+   408,
+   429,
+   500,
+   502,
+   503,
+   504
+  ],
+  "backoff": {
+   "strategy": "linear",
+   "maxDelayMs": 120000
+  },
+  "respectRetryAfter": true
+ },
+ "input": {
+  "schema": {
+   "format": "json",
+   "document": {
+    "type": "object",
+    "title": "Inputs",
+    "properties": {
+     "LookbackDays": {
+      "type": "integer",
+      "title": "Lookback days",
+      "description": "Window of trigger-started jobs used to learn each trigger's cadence. Defaults to 30.",
+      "default": 30
+     },
+     "To": {
+      "type": "string",
+      "title": "Window end",
+      "description": "Optional ISO-8601 UTC end of the window. Defaults to now."
+     },
+     "GraceMinutes": {
+      "type": "integer",
+      "title": "Grace minutes",
+      "description": "How far Orchestrator's own next occurrence may sit in the past before the trigger is called overdue. Defaults to 60.",
+      "default": 60
+     },
+     "CadenceMultiplier": {
+      "type": "number",
+      "title": "Cadence multiplier",
+      "description": "Multiple of the observed cadence after which a missing run is reported. Defaults to 2.",
+      "default": 2
+     },
+     "IncludeDisabled": {
+      "type": "boolean",
+      "title": "Include disabled triggers",
+      "description": "Report disabled triggers as well. Defaults to false.",
+      "default": false
+     },
+     "PageSize": {
+      "type": "integer",
+      "title": "Page size",
+      "description": "Rows per page. Defaults to 200.",
+      "default": 200
+     },
+     "MaxPages": {
+      "type": "integer",
+      "title": "Maximum pages",
+      "description": "Page ceiling per paged phase. Defaults to 50.",
+      "default": 50
+     },
+     "MaxFolders": {
+      "type": "integer",
+      "title": "Maximum folders",
+      "description": "Folder ceiling for the schedule sweep. Defaults to 200.",
+      "default": 200
+     },
+     "MaxRuntimeSeconds": {
+      "type": "integer",
+      "title": "Maximum runtime",
+      "description": "Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.",
+      "default": 300
+     },
+     "MaxRows": {
+      "type": "integer",
+      "title": "Maximum rows",
+      "description": "Misfire rows returned. Defaults to 50.",
+      "default": 50
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   }
+  }
+ },
+ "output": {
+  "schema": {
+   "format": "json",
+   "document": {
+    "type": "object",
+    "title": "Outputs",
+    "properties": {
+     "Succeeded": {
+      "type": "boolean",
+      "description": "True when every folder and page was scanned without error."
+     },
+     "Window": {
+      "type": "object",
+      "description": "The job window used to learn cadence.",
+      "additionalProperties": true
+     },
+     "Totals": {
+      "type": "object",
+      "description": "Folders, schedules, triggered jobs and misfire counts.",
+      "additionalProperties": true
+     },
+     "Misfires": {
+      "type": "array",
+      "description": "Triggers that did not fire as expected, each with its reasons, observed cadence, expected next occurrence and last run.",
+      "items": {
+       "type": "object",
+       "additionalProperties": true
+      }
+     },
+     "Coverage": {
+      "type": "object",
+      "description": "Completeness, folders swept versus discovered, ceilings and per-folder errors.",
+      "additionalProperties": true
+     },
+     "Error": {
+      "type": "object",
+      "description": "Structured error when the scan could not run.",
+      "additionalProperties": true
+     }
+    }
+   }
+  }
+ },
+ "do": [
+  {
+   "Sequence_1": {
+    "do": [
+     {
+      "WorkflowStart": {
+       "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+       "output": {
+        "as": "${$input}"
+       },
+       "export": {
+        "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+       },
+       "metadata": {
+        "activityType": "Assign",
+        "displayName": "Workflow start",
+        "fullName": "Assign",
+        "isTransparent": true
+       }
+      }
+     },
+     {
+      "Trigger_Scan_Try_Catch": {
+       "try": [
+        {
+         "Initialize_Trigger_Scan": {
+          "run": {
+           "script": {
+            "code": "// Studio Web types $workflow.input from the input schema joined with $input; reading it\n  // through this keeps the input reads below from being flagged.\n  const untyped = function (value) { return value; };\n  const input = untyped($workflow.input ?? $input ?? {});\n  const text = value => value === undefined || value === null ? \"\" : String(value).trim();\n  const issues = [];\n  const intInput = (name, fallback, low, high) => {\n    const raw = input[name];\n    if (raw === undefined || raw === null || text(raw) === \"\") return fallback;\n    const parsed = Number(raw);\n    if (!Number.isInteger(parsed) || parsed < low || parsed > high) {\n      issues.push({ code: \"INVALID_\" + name.toUpperCase(),\n        message: name + \" must be an integer between \" + low + \" and \" + high + \".\" });\n      return fallback;\n    }\n    return parsed;\n  };\n  const numInput = (name, fallback, low, high) => {\n    const raw = input[name];\n    if (raw === undefined || raw === null || text(raw) === \"\") return fallback;\n    const parsed = Number(raw);\n    if (!Number.isFinite(parsed) || parsed < low || parsed > high) {\n      issues.push({ code: \"INVALID_\" + name.toUpperCase(),\n        message: name + \" must be a number between \" + low + \" and \" + high + \".\" });\n      return fallback;\n    }\n    return parsed;\n  };\n\n  const isoPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,7})?Z$/;\n  const nowMs = Date.now();\n  let toIso = text(input.To);\n  if (toIso && !isoPattern.test(toIso)) {\n    issues.push({ code: \"INVALID_TO\", message: \"To must be an ISO-8601 UTC timestamp.\" });\n    toIso = \"\";\n  }\n  const toMs = toIso ? Date.parse(toIso) : nowMs;\n  const lookbackDays = intInput(\"LookbackDays\", 30, 1, 365);\n  const iso = ms => new Date(ms).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n\n  const config = {\n    from: iso(toMs - lookbackDays * 86400000),\n    to: iso(toMs),\n    nowMs: toMs,\n    lookbackDays,\n    graceMinutes: intInput(\"GraceMinutes\", 60, 1, 10080),\n    cadenceMultiplier: numInput(\"CadenceMultiplier\", 2, 1, 10),\n    includeDisabled: input.IncludeDisabled === true,\n    pageSize: intInput(\"PageSize\", 200, 1, 1000),\n    maxPages: intInput(\"MaxPages\", 50, 1, 500),\n    maxFolders: intInput(\"MaxFolders\", 200, 1, 2000),\n    // Serverless API workflow jobs are stopped at 600 s, so the ceiling stays well under it.\n    maxRuntimeSeconds: intInput(\"MaxRuntimeSeconds\", 300, 10, 480),\n    maxRows: intInput(\"MaxRows\", 50, 1, 500)\n  };\n\n  if (issues.length) {\n    throw new Error(\"INPUT_ERROR:\" + encodeURIComponent(JSON.stringify({\n      statusCode: 0, issues, context: { window: config.from + \"/\" + config.to }\n    })) + \":INPUT_END\");\n  }\n\n  return {\n    config,\n    startedAtMs: nowMs,\n    folders: [],\n    folderIndex: 0,\n    schedules: [],\n    runsBySchedule: {},\n    counts: { triggeredJobs: 0 },\n    // scheduleSkip/scheduleLast page one folder's triggers past the 1000-row page;\n    // scheduleRetry marks a schedule request that got HTTP 429 and is retried once.\n    paging: { folderSkip: 0, folderPages: 0, folderLast: 0, jobSkip: 0, jobPages: 0, jobLast: 0,\n              scheduleSkip: 0, scheduleLast: 0, schedulePages: 0, scheduleRetry: false, retries: 0 },\n    phases: { foldersDone: false, schedulesDone: false, jobsDone: false },\n    errors: [],\n    ceiling: \"\"\n  };",
+            "language": "javascript",
+            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+           }
+          },
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Initialize_Trigger_Scan\": $output } }"
+          },
+          "metadata": {
+           "activityType": "JsInvoke",
+           "displayName": "Validate inputs and open the window",
+           "fullName": "JsInvoke"
+          }
+         }
+        },
+        {
+         "Do_While_Folder_Pages": {
+          "for": {
+           "in": "${ [1] }"
+          },
+          "doWhile": "${!Boolean($context.outputs?.[\"Trigger_State\"]?.phases?.foldersDone)}",
+          "do": [
+           {
+            "Do_While_Folder_Pages#Body": {
+             "do": [
+              {
+               "Prepare_Folder_Pages": {
+                "run": {
+                 "script": {
+                  "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  return {\n    endpoint: \"/odata/Folders\",\n    headers: {},\n    query: {\n      \"$select\": \"Id,Key,FullyQualifiedName\",\n      \"$orderby\": \"Id asc\",\n      \"$top\": String(state.config?.pageSize ?? 200),\n      \"$skip\": String(state.paging?.folderSkip ?? 0),\n      \"$count\": \"true\"\n    }\n  };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Folder_Pages\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Build the folder pages request",
+                 "fullName": "JsInvoke"
+                }
+               }
+              },
+              {
+               "Wait_Folder_Pages_Pace": {
+                "wait": {
+                 "minutes": 0,
+                 "seconds": 0,
+                 "milliseconds": 750
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Folder_Pages_Pace\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "Wait",
+                 "displayName": "Pace requests to about 80 a minute",
+                 "fullName": "Wait"
+                }
+               }
+              },
+              {
+               "Folder_Pages_Try_Catch": {
+                "try": [
+                 {
+                  "Folder_Pages_Request": {
+                   "call": "UiPath.IntSvc",
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Folder_Pages_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"Folder_Pages_Response\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                   },
+                   "with": {
+                    "connector": "uipath-uipath-orchestrator",
+                    "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                    "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                    "proxyToVendorAPI": true,
+                    "method": "POST",
+                    "endpoint": "/http-request",
+                    "headers": {
+                     "Content-Type": "application/json"
+                    },
+                    "bodyParameters": {
+                     "method": "GET",
+                     "url": "${String($context.outputs?.Prepare_Folder_Pages?.endpoint ?? '')}",
+                     "headers": "${$context.outputs?.Prepare_Folder_Pages?.headers ?? {}}",
+                     "query": "${$context.outputs?.Prepare_Folder_Pages?.query ?? {}}"
+                    }
+                   },
+                   "metadata": {
+                    "activityType": "Connector",
+                    "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                    "displayName": "Orchestrator folder pages",
+                    "fullName": "Connector",
+                    "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                    "assemblyQualifiedName": "Connector"
+                   }
+                  }
+                 },
+                 {
+                  "Accumulate_Folder_Pages": {
+                   "run": {
+                    "script": {
+                     "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const source = untyped($context.outputs?.[\"Folder_Pages_Response\"] ?? {});\n  const statusCode = Number(source?.statusCode ?? 0) || 0;\n  const parse = value => typeof value === \"object\" && value !== null ? value : (() => {\n    try { return JSON.parse(String(value)); } catch { return {}; }\n  })();\n  const content = parse(source?.content);\n  const rows = Array.isArray(content?.value) ? content.value : [];\n  if (statusCode < 200 || statusCode >= 300) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"folders\", statusCode, code: \"FOLDERS_PAGE_FAILED\",\n        message: \"Orchestrator returned status \" + statusCode + \".\" }],\n      phases: { ...(state.phases ?? {}), foldersDone: true, schedulesDone: true, jobsDone: true },\n      ceiling: state.ceiling || \"page_error\"\n    };\n  }\n  const folders = [...(state.folders ?? []), ...rows.map(row => ({\n    id: row?.Id, key: String(row?.Key ?? \"\"), path: String(row?.FullyQualifiedName ?? \"\")\n  })).filter(folder => Number.isInteger(folder.id))];\n  return { ...state, folders, paging: { ...(state.paging ?? {}), folderLast: rows.length } };",
+                     "language": "javascript",
+                     "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                    }
+                   },
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                   },
+                   "metadata": {
+                    "activityType": "JsInvoke",
+                    "displayName": "Fold folder pages into scan state",
+                    "fullName": "JsInvoke"
+                   }
+                  }
+                 }
+                ],
+                "catch": {
+                 "as": "workflowError",
+                 "do": [
+                  {
+                   "Record_Folder_Pages_Error": {
+                    "run": {
+                     "script": {
+                      "code": "// Studio Web types each step's output from the step that wrote it; reading it\n  // through this keeps those inferred types from flagging the property reads below.\n  const untyped = function (value) { return value; };\n  const state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const statusCode = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status]\n    .map(candidate => Number(candidate))\n    .find(candidate => Number.isInteger(candidate) && candidate >= 0 && candidate <= 599) ?? 0;\n  return {\n    ...state,\n    errors: [...(state.errors ?? []), {\n      phase: \"Folder_Pages\",\n      statusCode,\n      code: \"TRIGGER_SCAN_PAGE_FAILED\",\n      message: text(error?.title || error?.detail || error?.message).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").slice(0, 300) || \"A scan request failed.\"\n    }],\n    phases: { ...(state.phases ?? {}), foldersDone: true, schedulesDone: true, jobsDone: true },\n    ceiling: state.ceiling || \"page_error\"\n  };",
+                      "language": "javascript",
+                      "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                     }
+                    },
+                    "export": {
+                     "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                    },
+                    "metadata": {
+                     "activityType": "JsInvoke",
+                     "displayName": "Record a folder pages failure",
+                     "fullName": "JsInvoke"
+                    }
+                   }
+                  }
+                 ]
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Folder_Pages_Try_Catch\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "TryCatch",
+                 "displayName": "Fetch folder pages safely",
+                 "fullName": "TryCatch"
+                }
+               }
+              },
+              {
+               "Folder_Pages_Iteration": {
+                "run": {
+                 "script": {
+                  "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const paging = state.paging ?? {};\n  if (state.phases?.foldersDone) return state;\n  const pages = (paging.folderPages ?? 0) + 1;\n  const last = paging.folderLast ?? 0;\n  const total = (state.folders ?? []).length;\n  const elapsed = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000;\n  let done = last < (config.pageSize ?? 200);\n  let ceiling = state.ceiling || \"\";\n  if (!done && pages >= (config.maxPages ?? 50)) { done = true; ceiling = ceiling || \"max_pages\"; }\n  if (!done && total >= (config.maxFolders ?? 200)) { done = true; ceiling = ceiling || \"max_folders\"; }\n  if (!done && elapsed >= (config.maxRuntimeSeconds ?? 300)) { done = true; ceiling = ceiling || \"max_runtime\"; }\n  return {\n    ...state,\n    ceiling,\n    paging: { ...paging, folderPages: pages, folderSkip: (paging.folderSkip ?? 0) + last },\n    phases: { ...(state.phases ?? {}), foldersDone: done }\n  };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Advance folder pages paging",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "export": {
+              "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Folder_Pages\": { iterations: (($context?.outputs?.Do_While_Folder_Pages?.iterations ?? 0) + 1) } } }"
+             }
+            }
+           }
+          ],
+          "output": {
+           "as": "${$context.outputs.Do_While_Folder_Pages}"
+          },
+          "metadata": {
+           "activityType": "DoWhile",
+           "displayName": "Collect folder pages",
+           "fullName": "DoWhile"
+          }
+         }
+        },
+        {
+         "If_Trigger_Folders_Found#Wrapper": {
+          "do": [
+           {
+            "If_Trigger_Folders_Found": {
+             "switch": [
+              {
+               "case": {
+                "when": "${Boolean(($context.outputs?.[\"Trigger_State\"]?.folders ?? []).length > 0 && !$context.outputs?.[\"Trigger_State\"]?.phases?.schedulesDone)}",
+                "then": "If_Trigger_Folders_Found#Then"
+               }
+              },
+              {
+               "default": {
+                "then": "If_Trigger_Folders_Found#Else"
+               }
+              }
+             ],
+             "metadata": {
+              "displayName": "If any folder is left to sweep for schedules"
+             }
+            }
+           },
+           {
+            "If_Trigger_Folders_Found#Then": {
+             "do": [
+              {
+               "Do_While_Schedule_Folders": {
+                "for": {
+                 "in": "${ [1] }"
+                },
+                "doWhile": "${!Boolean($context.outputs?.[\"Trigger_State\"]?.phases?.schedulesDone)}",
+                "do": [
+                 {
+                  "Do_While_Schedule_Folders#Body": {
+                   "do": [
+                    {
+                     "Prepare_Schedule_Folders": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const folders = state.folders ?? [];\n  const folder = folders[state.folderIndex ?? 0] ?? { id: 0 };\n  // ProcessSchedules has no tenant-wide route (HTTP 400 without a folder), so the\n  // scan walks folders one at a time using the numeric folder header.\n  return {\n    // True when the last request was rate limited: the workflow waits before this retry.\n    retryWait: Boolean(state.paging?.scheduleRetry),\n    endpoint: \"/odata/ProcessSchedules\",\n    headers: { \"X-UIPATH-OrganizationUnitId\": String(folder.id ?? 0) },\n    query: {\n      \"$select\": \"Id,Key,Name,Enabled,ReleaseName,ReleaseKey,StartProcessCron,StartProcessCronSummary,StartProcessNextOccurrence,TimeZoneId,StopProcessDate,ConsecutiveJobFailuresThreshold,QueueDefinitionName\",\n      // A folder can hold more than one page of triggers; Id order keeps the pages stable.\n      \"$orderby\": \"Id asc\",\n      \"$top\": \"1000\",\n      \"$skip\": String(state.paging?.scheduleSkip ?? 0),\n      \"$count\": \"true\"\n    }\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Schedule_Folders\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Build the schedules per folder request",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    },
+                    {
+                     "If_Schedule_Folders_Retry#Wrapper": {
+                      "do": [
+                       {
+                        "If_Schedule_Folders_Retry": {
+                         "switch": [
+                          {
+                           "case": {
+                            "when": "${Boolean($context.outputs?.Prepare_Schedule_Folders?.retryWait)}",
+                            "then": "If_Schedule_Folders_Retry#Then"
+                           }
+                          },
+                          {
+                           "default": {
+                            "then": "If_Schedule_Folders_Retry#Else"
+                           }
+                          }
+                         ],
+                         "metadata": {
+                          "displayName": "If the last request was rate limited"
+                         }
+                        }
+                       },
+                       {
+                        "If_Schedule_Folders_Retry#Then": {
+                         "do": [
+                          {
+                           "Wait_Schedule_Folders_Retry": {
+                            "wait": {
+                             "minutes": 0,
+                             "seconds": 30,
+                             "milliseconds": 0
+                            },
+                            "export": {
+                             "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Schedule_Folders_Retry\": $output } }"
+                            },
+                            "metadata": {
+                             "activityType": "Wait",
+                             "displayName": "Wait 30 seconds before the one retry after HTTP 429",
+                             "fullName": "Wait"
+                            }
+                           }
+                          }
+                         ],
+                         "then": "exit"
+                        }
+                       },
+                       {
+                        "If_Schedule_Folders_Retry#Else": {
+                         "do": [
+                          {
+                           "Wait_Schedule_Folders_Pace": {
+                            "wait": {
+                             "minutes": 0,
+                             "seconds": 0,
+                             "milliseconds": 750
+                            },
+                            "export": {
+                             "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Schedule_Folders_Pace\": $output } }"
+                            },
+                            "metadata": {
+                             "activityType": "Wait",
+                             "displayName": "Pace requests to about 80 a minute",
+                             "fullName": "Wait"
+                            }
+                           }
+                          }
+                         ],
+                         "then": "exit"
+                        }
+                       }
+                      ],
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Schedule_Folders_Retry\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "If",
+                       "displayName": "If the last request was rate limited",
+                       "fullName": "If"
+                      }
+                     }
+                    },
+                    {
+                     "Schedule_Folders_Try_Catch": {
+                      "try": [
+                       {
+                        "Schedule_Folders_Request": {
+                         "call": "UiPath.IntSvc",
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Schedule_Folders_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"Schedule_Folders_Response\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                         },
+                         "with": {
+                          "connector": "uipath-uipath-orchestrator",
+                          "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "proxyToVendorAPI": true,
+                          "method": "POST",
+                          "endpoint": "/http-request",
+                          "headers": {
+                           "Content-Type": "application/json"
+                          },
+                          "bodyParameters": {
+                           "method": "GET",
+                           "url": "${String($context.outputs?.Prepare_Schedule_Folders?.endpoint ?? '')}",
+                           "headers": "${$context.outputs?.Prepare_Schedule_Folders?.headers ?? {}}",
+                           "query": "${$context.outputs?.Prepare_Schedule_Folders?.query ?? {}}"
+                          }
+                         },
+                         "metadata": {
+                          "activityType": "Connector",
+                          "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                          "displayName": "Orchestrator schedules per folder",
+                          "fullName": "Connector",
+                          "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                          "assemblyQualifiedName": "Connector"
+                         }
+                        }
+                       },
+                       {
+                        "Accumulate_Schedule_Folders": {
+                         "run": {
+                          "script": {
+                           "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const source = untyped($context.outputs?.[\"Schedule_Folders_Response\"] ?? {});\n  const statusCode = Number(source?.statusCode ?? 0) || 0;\n  const folders = state.folders ?? [];\n  const folder = folders[state.folderIndex ?? 0] ?? { id: 0, path: \"\" };\n  const parse = value => typeof value === \"object\" && value !== null ? value : (() => {\n    try { return JSON.parse(String(value)); } catch { return {}; }\n  })();\n  const content = parse(source?.content);\n  const rows = Array.isArray(content?.value) ? content.value : [];\n\n  // HTTP 429: wait and retry the same page once; a second 429 ends the schedule sweep.\n  if (statusCode === 429 && !state.paging?.scheduleRetry) {\n    return { ...state, paging: { ...(state.paging ?? {}), scheduleRetry: true, retries: (state.paging?.retries ?? 0) + 1, scheduleLast: 0 } };\n  }\n  if (statusCode === 429) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"schedules\", folder: folder.path, folderId: folder.id, statusCode,\n        code: \"RATE_LIMITED\", message: \"Folder scan returned status 429 again after one retry.\" }],\n      paging: { ...(state.paging ?? {}), scheduleRetry: false, scheduleLast: 0 },\n      phases: { ...(state.phases ?? {}), schedulesDone: true },\n      ceiling: state.ceiling || \"rate_limited\"\n    };\n  }\n  // A single folder we cannot read is recorded and skipped; it must not abort the\n  // whole estate scan, only reduce reported coverage.\n  if (statusCode < 200 || statusCode >= 300) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"schedules\", folder: folder.path, folderId: folder.id, statusCode,\n        code: \"SCHEDULES_FOLDER_FAILED\", message: \"Folder scan returned status \" + statusCode + \".\" }],\n      paging: { ...(state.paging ?? {}), scheduleRetry: false, scheduleLast: 0, folderFailed: true }\n    };\n  }\n\n  const schedules = [...(state.schedules ?? []), ...rows.map(row => ({\n    id: row?.Id,\n    name: String(row?.Name ?? \"\"),\n    enabled: row?.Enabled === true,\n    releaseName: String(row?.ReleaseName ?? \"\"),\n    cron: String(row?.StartProcessCron ?? \"\"),\n    cronSummary: String(row?.StartProcessCronSummary ?? \"\"),\n    nextOccurrence: String(row?.StartProcessNextOccurrence ?? \"\"),\n    timeZone: String(row?.TimeZoneId ?? \"\"),\n    stopDate: String(row?.StopProcessDate ?? \"\"),\n    failureThreshold: Number(row?.ConsecutiveJobFailuresThreshold ?? 0) || 0,\n    queue: String(row?.QueueDefinitionName ?? \"\"),\n    folder: folder.path\n  }))];\n  // The folder counts as swept on its last page (a page shorter than 1000 rows).\n  const lastPage = rows.length < 1000;\n  return {\n    ...state,\n    schedules,\n    foldersSwept: (state.foldersSwept ?? 0) + (lastPage ? 1 : 0),\n    paging: { ...(state.paging ?? {}), scheduleRetry: false, scheduleLast: rows.length }\n  };",
+                           "language": "javascript",
+                           "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                          }
+                         },
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                         },
+                         "metadata": {
+                          "activityType": "JsInvoke",
+                          "displayName": "Fold schedules per folder into scan state",
+                          "fullName": "JsInvoke"
+                         }
+                        }
+                       }
+                      ],
+                      "catch": {
+                       "as": "workflowError",
+                       "do": [
+                        {
+                         "Record_Schedule_Folders_Error": {
+                          "run": {
+                           "script": {
+                            "code": "// Studio Web types each step's output from the step that wrote it; reading it\n  // through this keeps those inferred types from flagging the property reads below.\n  const untyped = function (value) { return value; };\n  const state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const folder = (state.folders ?? [])[state.folderIndex ?? 0] ?? { id: 0, path: \"\" };\n  const statusCode = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status]\n    .map(candidate => Number(candidate))\n    .find(candidate => Number.isInteger(candidate) && candidate >= 0 && candidate <= 599) ?? 0;\n  // The catch binding is ProblemDetails-shaped: title and detail, no message.\n  const message = text(error?.title || error?.detail || error?.message)\n    .replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").slice(0, 300) || \"A scan request failed.\";\n  const entry = { phase: \"schedules\", folder: folder.path, folderId: folder.id, statusCode, code: \"SCHEDULES_FOLDER_FAILED\", message };\n  // A folder we cannot read (403, 404) is recorded and skipped: it reduces coverage, it\n  // does not end the sweep, and the job history is still read. An authentication failure\n  // ends the sweep, since every further request would fail the same way.\n  if (statusCode === 401) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), entry],\n      phases: { ...(state.phases ?? {}), foldersDone: true, schedulesDone: true, jobsDone: true },\n      ceiling: state.ceiling || \"page_error\"\n    };\n  }\n  // HTTP 429: wait and retry the same page once (the workflow waits before the retry); a\n  // second 429 ends the schedule sweep, and the job history is still read.\n  if (statusCode === 429 && !state.paging?.scheduleRetry) {\n    return { ...state, paging: { ...(state.paging ?? {}), scheduleRetry: true, retries: (state.paging?.retries ?? 0) + 1, scheduleLast: 0 } };\n  }\n  if (statusCode === 429) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { ...entry, code: \"RATE_LIMITED\", message: \"Rate limited again after one retry: \" + message }],\n      paging: { ...(state.paging ?? {}), scheduleRetry: false, scheduleLast: 0 },\n      phases: { ...(state.phases ?? {}), schedulesDone: true },\n      ceiling: state.ceiling || \"rate_limited\"\n    };\n  }\n  return { ...state, errors: [...(state.errors ?? []), entry], paging: { ...(state.paging ?? {}), scheduleRetry: false, scheduleLast: 0, folderFailed: true } };",
+                            "language": "javascript",
+                            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                           }
+                          },
+                          "export": {
+                           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                          },
+                          "metadata": {
+                           "activityType": "JsInvoke",
+                           "displayName": "Record a schedules per folder failure",
+                           "fullName": "JsInvoke"
+                          }
+                         }
+                        }
+                       ]
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Schedule_Folders_Try_Catch\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "TryCatch",
+                       "displayName": "Fetch schedules per folder safely",
+                       "fullName": "TryCatch"
+                      }
+                     }
+                    },
+                    {
+                     "Schedule_Folders_Iteration": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const config = state.config ?? {};\n  if (state.phases?.schedulesDone) return state;\n  // Matches the Wait_Schedule_Folders_Retry task in Workflow.json.\n  const RETRY_WAIT_SECONDS = 30;\n  const SCHEDULE_PAGE = 1000;\n  const paging = state.paging ?? {};\n  const elapsed = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000;\n  let ceiling = state.ceiling || \"\";\n\n  // A rate-limited request is retried once, after the wait, on the same folder and page;\n  // when the wait would cross the runtime ceiling, the schedule sweep stops instead.\n  if (paging.scheduleRetry) {\n    if (elapsed + RETRY_WAIT_SECONDS < (config.maxRuntimeSeconds ?? 300)) return state;\n    const folder = (state.folders ?? [])[state.folderIndex ?? 0] ?? { id: 0, path: \"\" };\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"schedules\", folder: folder.path, folderId: folder.id, statusCode: 429, code: \"RATE_LIMITED\",\n        message: \"Orchestrator rate limited the folder's triggers and the retry would cross the runtime ceiling.\" }],\n      ceiling: ceiling || \"rate_limited\",\n      paging: { ...paging, scheduleRetry: false },\n      phases: { ...(state.phases ?? {}), schedulesDone: true }\n    };\n  }\n\n  // A full page means the folder may have more triggers: read its next page before moving on.\n  const schedulePages = (paging.schedulePages ?? 0) + 1;\n  const morePages = !paging.folderFailed && (paging.scheduleLast ?? 0) >= SCHEDULE_PAGE;\n  if (morePages && schedulePages >= (config.maxPages ?? 50)) ceiling = ceiling || \"max_pages\";\n  const stayOnFolder = morePages && schedulePages < (config.maxPages ?? 50);\n  const index = stayOnFolder ? (state.folderIndex ?? 0) : (state.folderIndex ?? 0) + 1;\n  const nextPaging = stayOnFolder\n    ? { ...paging, schedulePages, scheduleSkip: (paging.scheduleSkip ?? 0) + (paging.scheduleLast ?? 0), scheduleLast: 0, folderFailed: false }\n    : { ...paging, schedulePages: 0, scheduleSkip: 0, scheduleLast: 0, folderFailed: false };\n  let done = index >= (state.folders ?? []).length;\n  if (!done && elapsed >= (config.maxRuntimeSeconds ?? 300)) { done = true; ceiling = ceiling || \"max_runtime\"; }\n  return { ...state, ceiling, folderIndex: index, paging: nextPaging, phases: { ...(state.phases ?? {}), schedulesDone: done } };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Advance schedules per folder paging",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    }
+                   ],
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Schedule_Folders\": { iterations: (($context?.outputs?.Do_While_Schedule_Folders?.iterations ?? 0) + 1) } } }"
+                   }
+                  }
+                 }
+                ],
+                "output": {
+                 "as": "${$context.outputs.Do_While_Schedule_Folders}"
+                },
+                "metadata": {
+                 "activityType": "DoWhile",
+                 "displayName": "Collect schedules per folder",
+                 "fullName": "DoWhile"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           },
+           {
+            "If_Trigger_Folders_Found#Else": {
+             "do": [
+              {
+               "If_Trigger_Folders_Found_Empty": {
+                "run": {
+                 "script": {
+                  "code": "return { skipped: true, reason: \"No folders to sweep for schedules.\" };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Trigger_Folders_Found_Empty\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "No folder to sweep -- skip the schedule scan",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           }
+          ],
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Trigger_Folders_Found\": $output } }"
+          },
+          "metadata": {
+           "activityType": "If",
+           "displayName": "If any folder is left to sweep for schedules",
+           "fullName": "If"
+          }
+         }
+        },
+        {
+         "If_Trigger_Jobs_Pending#Wrapper": {
+          "do": [
+           {
+            "If_Trigger_Jobs_Pending": {
+             "switch": [
+              {
+               "case": {
+                "when": "${!Boolean($context.outputs?.[\"Trigger_State\"]?.phases?.jobsDone)}",
+                "then": "If_Trigger_Jobs_Pending#Then"
+               }
+              },
+              {
+               "default": {
+                "then": "If_Trigger_Jobs_Pending#Else"
+               }
+              }
+             ],
+             "metadata": {
+              "displayName": "If the sweep is still running, read trigger-started jobs"
+             }
+            }
+           },
+           {
+            "If_Trigger_Jobs_Pending#Then": {
+             "do": [
+              {
+               "Do_While_Trigger_Jobs": {
+                "for": {
+                 "in": "${ [1] }"
+                },
+                "doWhile": "${!Boolean($context.outputs?.[\"Trigger_State\"]?.phases?.jobsDone)}",
+                "do": [
+                 {
+                  "Do_While_Trigger_Jobs#Body": {
+                   "do": [
+                    {
+                     "Prepare_Trigger_Jobs": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const config = state.config ?? {};\n  return {\n    endpoint: \"/odata/Jobs\",\n    headers: {},\n    query: {\n      \"$select\": \"Key,State,CreationTime,StartTime,StartingScheduleId,ReleaseName\",\n      \"$filter\": \"StartingScheduleId ne null and CreationTime ge \" + config.from + \" and CreationTime le \" + config.to,\n      // Newest first: when the scan stops at a ceiling, the jobs left unread are the oldest in\n      // the window, so each trigger's last run is still its real last run. Id breaks ties, so\n      // jobs created in the same instant are not skipped or read twice across pages.\n      \"$orderby\": \"CreationTime desc,Id desc\",\n      \"$top\": String(config.pageSize ?? 200),\n      \"$skip\": String(state.paging?.jobSkip ?? 0),\n      \"$count\": \"true\"\n    }\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Trigger_Jobs\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Build the trigger-started jobs request",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    },
+                    {
+                     "Wait_Trigger_Jobs_Pace": {
+                      "wait": {
+                       "minutes": 0,
+                       "seconds": 0,
+                       "milliseconds": 750
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Trigger_Jobs_Pace\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "Wait",
+                       "displayName": "Pace requests to about 80 a minute",
+                       "fullName": "Wait"
+                      }
+                     }
+                    },
+                    {
+                     "Trigger_Jobs_Try_Catch": {
+                      "try": [
+                       {
+                        "Trigger_Jobs_Request": {
+                         "call": "UiPath.IntSvc",
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_Jobs_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"Trigger_Jobs_Response\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                         },
+                         "with": {
+                          "connector": "uipath-uipath-orchestrator",
+                          "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                          "proxyToVendorAPI": true,
+                          "method": "POST",
+                          "endpoint": "/http-request",
+                          "headers": {
+                           "Content-Type": "application/json"
+                          },
+                          "bodyParameters": {
+                           "method": "GET",
+                           "url": "${String($context.outputs?.Prepare_Trigger_Jobs?.endpoint ?? '')}",
+                           "headers": "${$context.outputs?.Prepare_Trigger_Jobs?.headers ?? {}}",
+                           "query": "${$context.outputs?.Prepare_Trigger_Jobs?.query ?? {}}"
+                          }
+                         },
+                         "metadata": {
+                          "activityType": "Connector",
+                          "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                          "displayName": "Orchestrator trigger-started jobs",
+                          "fullName": "Connector",
+                          "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                          "assemblyQualifiedName": "Connector"
+                         }
+                        }
+                       },
+                       {
+                        "Accumulate_Trigger_Jobs": {
+                         "run": {
+                          "script": {
+                           "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const source = untyped($context.outputs?.[\"Trigger_Jobs_Response\"] ?? {});\n  const statusCode = Number(source?.statusCode ?? 0) || 0;\n  const parse = value => typeof value === \"object\" && value !== null ? value : (() => {\n    try { return JSON.parse(String(value)); } catch { return {}; }\n  })();\n  const content = parse(source?.content);\n  const rows = Array.isArray(content?.value) ? content.value : [];\n  if (statusCode < 200 || statusCode >= 300) {\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { phase: \"jobs\", statusCode, code: \"TRIGGER_JOBS_PAGE_FAILED\",\n        message: \"Orchestrator returned status \" + statusCode + \".\" }],\n      phases: { ...(state.phases ?? {}), jobsDone: true },\n      ceiling: state.ceiling || \"page_error\"\n    };\n  }\n  const runsBySchedule = { ...(state.runsBySchedule ?? {}) };\n  // Pages arrive newest first, so the last row read is the oldest job the scan has reached.\n  let oldestScanned = String(state.oldestScanned ?? \"\");\n  for (const row of rows) {\n    const created = String(row?.CreationTime ?? \"\");\n    if (created && (!oldestScanned || created < oldestScanned)) oldestScanned = created;\n    const id = String(row?.StartingScheduleId ?? \"\");\n    if (!id) continue;\n    const stamp = String(row?.StartTime || row?.CreationTime || \"\");\n    (runsBySchedule[id] = runsBySchedule[id] ?? []).push({ t: stamp, s: String(row?.State ?? \"\") });\n  }\n  return {\n    ...state,\n    runsBySchedule,\n    oldestScanned,\n    counts: { ...(state.counts ?? {}), triggeredJobs: (state.counts?.triggeredJobs ?? 0) + rows.length },\n    paging: { ...(state.paging ?? {}), jobLast: rows.length }\n  };",
+                           "language": "javascript",
+                           "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                          }
+                         },
+                         "export": {
+                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                         },
+                         "metadata": {
+                          "activityType": "JsInvoke",
+                          "displayName": "Fold trigger-started jobs into scan state",
+                          "fullName": "JsInvoke"
+                         }
+                        }
+                       }
+                      ],
+                      "catch": {
+                       "as": "workflowError",
+                       "do": [
+                        {
+                         "Record_Trigger_Jobs_Error": {
+                          "run": {
+                           "script": {
+                            "code": "// Studio Web types each step's output from the step that wrote it; reading it\n  // through this keeps those inferred types from flagging the property reads below.\n  const untyped = function (value) { return value; };\n  const state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const statusCode = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status]\n    .map(candidate => Number(candidate))\n    .find(candidate => Number.isInteger(candidate) && candidate >= 0 && candidate <= 599) ?? 0;\n  return {\n    ...state,\n    errors: [...(state.errors ?? []), {\n      phase: \"Trigger_Jobs\",\n      statusCode,\n      code: \"TRIGGER_SCAN_PAGE_FAILED\",\n      message: text(error?.title || error?.detail || error?.message).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").slice(0, 300) || \"A scan request failed.\"\n    }],\n    phases: { ...(state.phases ?? {}), foldersDone: true, schedulesDone: true, jobsDone: true },\n    ceiling: state.ceiling || \"page_error\"\n  };",
+                            "language": "javascript",
+                            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                           }
+                          },
+                          "export": {
+                           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                          },
+                          "metadata": {
+                           "activityType": "JsInvoke",
+                           "displayName": "Record a trigger-started jobs failure",
+                           "fullName": "JsInvoke"
+                          }
+                         }
+                        }
+                       ]
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_Jobs_Try_Catch\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "TryCatch",
+                       "displayName": "Fetch trigger-started jobs safely",
+                       "fullName": "TryCatch"
+                      }
+                     }
+                    },
+                    {
+                     "Trigger_Jobs_Iteration": {
+                      "run": {
+                       "script": {
+                        "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const paging = state.paging ?? {};\n  if (state.phases?.jobsDone) return state;\n  const pages = (paging.jobPages ?? 0) + 1;\n  const last = paging.jobLast ?? 0;\n  const elapsed = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000;\n  // A short page is the end of the job history in the window; any other stop leaves the\n  // oldest jobs unread, and the report says from when the history was read.\n  const complete = last < (config.pageSize ?? 200);\n  let done = complete;\n  let ceiling = state.ceiling || \"\";\n  if (!done && pages >= (config.maxPages ?? 50)) { done = true; ceiling = ceiling || \"max_pages\"; }\n  if (!done && elapsed >= (config.maxRuntimeSeconds ?? 300)) { done = true; ceiling = ceiling || \"max_runtime\"; }\n  return {\n    ...state,\n    ceiling,\n    paging: { ...paging, jobPages: pages, jobSkip: (paging.jobSkip ?? 0) + last },\n    phases: { ...(state.phases ?? {}), jobsDone: done, jobsComplete: complete }\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                       }
+                      },
+                      "export": {
+                       "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_State\": $output } }"
+                      },
+                      "metadata": {
+                       "activityType": "JsInvoke",
+                       "displayName": "Advance trigger-started jobs paging",
+                       "fullName": "JsInvoke"
+                      }
+                     }
+                    }
+                   ],
+                   "export": {
+                    "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Trigger_Jobs\": { iterations: (($context?.outputs?.Do_While_Trigger_Jobs?.iterations ?? 0) + 1) } } }"
+                   }
+                  }
+                 }
+                ],
+                "output": {
+                 "as": "${$context.outputs.Do_While_Trigger_Jobs}"
+                },
+                "metadata": {
+                 "activityType": "DoWhile",
+                 "displayName": "Collect trigger-started jobs",
+                 "fullName": "DoWhile"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           },
+           {
+            "If_Trigger_Jobs_Pending#Else": {
+             "do": [
+              {
+               "If_Trigger_Jobs_Pending_Empty": {
+                "run": {
+                 "script": {
+                  "code": "return { skipped: true, reason: \"The sweep ended before the job history was read.\" };",
+                  "language": "javascript",
+                  "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                 }
+                },
+                "export": {
+                 "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Trigger_Jobs_Pending_Empty\": $output } }"
+                },
+                "metadata": {
+                 "activityType": "JsInvoke",
+                 "displayName": "Sweep ended -- skip the job history read",
+                 "fullName": "JsInvoke"
+                }
+               }
+              }
+             ],
+             "then": "exit"
+            }
+           }
+          ],
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Trigger_Jobs_Pending\": $output } }"
+          },
+          "metadata": {
+           "activityType": "If",
+           "displayName": "If the sweep is still running, read trigger-started jobs",
+           "fullName": "If"
+          }
+         }
+        },
+        {
+         "Analyze_Trigger_Misfires": {
+          "run": {
+           "script": {
+            "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):(?=[\\/\\\\])/gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \":\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \")\n    .replace(/<(?=[a-z][a-z0-9+.-]{1,31}:)/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\n// Plain code-unit order: Studio Web's string type has no localeCompare, and a fixed\n// order keeps the report the same on every runtime.\nconst compareText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);\nconst state = untyped($context.outputs?.[\"Trigger_State\"] ?? $context.outputs?.[\"Initialize_Trigger_Scan\"] ?? {});\n  const config = state.config ?? {};\n  const nowMs = config.nowMs ?? Date.now();\n  const graceMs = (config.graceMinutes ?? 60) * 60000;\n  const multiplier = config.cadenceMultiplier ?? 2;\n  const schedules = state.schedules ?? [];\n  const runsBySchedule = state.runsBySchedule ?? {};\n  // The job history is read newest first. When the read stopped before the start of the\n  // window, the history is known only from jobsCoveredFrom on: a trigger with no run in that\n  // part may still have run earlier, so \"no run in the window\" is not claimed.\n  const jobsComplete = state.phases?.jobsComplete === true;\n  const jobsCoveredFrom = jobsComplete ? config.from : String(state.oldestScanned || config.to || \"\");\n\n  // The cron here is Quartz (seven fields, with '?'), which no standard parser\n  // reads correctly. Two anchors avoid needing one: Orchestrator's own\n  // StartProcessNextOccurrence, and the cadence the job history actually shows.\n  const median = values => {\n    if (!values.length) return 0;\n    const sorted = [...values].sort((left, right) => left - right);\n    const middle = Math.floor(sorted.length / 2);\n    return sorted.length % 2 ? sorted[middle] : Math.round((sorted[middle - 1] + sorted[middle]) / 2);\n  };\n\n  const misfires = [];\n  let enabledCount = 0;\n  for (const schedule of schedules) {\n    if (!schedule.enabled && !config.includeDisabled) continue;\n    if (schedule.enabled) enabledCount += 1;\n\n    const runs = [...(runsBySchedule[String(schedule.id)] ?? [])]\n      .filter(run => run.t)\n      .sort((left, right) => compareText(String(left.t), String(right.t)));\n    const lastRun = runs.length ? runs[runs.length - 1] : null;\n    const lastRunMs = lastRun ? Date.parse(lastRun.t) : 0;\n\n    const gaps = [];\n    for (let index = 1; index < runs.length; index += 1) {\n      const gap = Date.parse(runs[index].t) - Date.parse(runs[index - 1].t);\n      if (Number.isFinite(gap) && gap > 0) gaps.push(gap);\n    }\n    const cadenceMs = gaps.length >= 2 ? median(gaps) : 0;\n\n    const reasons = [];\n    const nextMs = schedule.nextOccurrence ? Date.parse(schedule.nextOccurrence) : 0;\n    if (nextMs && nextMs < nowMs - graceMs) reasons.push(\"next_occurrence_overdue\");\n    if (!runs.length) {\n      if (jobsComplete) reasons.push(\"no_run_in_window\");\n    } else if (cadenceMs && nowMs - lastRunMs > multiplier * cadenceMs) {\n      reasons.push(\"missed_expected_run\");\n    }\n    const stopMs = schedule.stopDate ? Date.parse(schedule.stopDate) : 0;\n    if (schedule.enabled && stopMs && stopMs < nowMs) reasons.push(\"stop_date_passed\");\n\n    // Orchestrator disables a trigger after N consecutive failures; a trailing run\n    // of failures is the most common silent stop and needs no inference.\n    if (schedule.failureThreshold > 0) {\n      let trailing = 0;\n      for (let index = runs.length - 1; index >= 0; index -= 1) {\n        if (runs[index].s === \"Faulted\" || runs[index].s === \"Stopped\") trailing += 1; else break;\n      }\n      if (trailing >= schedule.failureThreshold) reasons.push(\"failure_threshold_reached\");\n    }\n\n    if (!reasons.length) continue;\n    misfires.push({\n      triggerName: schedule.name,\n      folder: schedule.folder,\n      releaseName: schedule.releaseName,\n      enabled: schedule.enabled,\n      reasons,\n      cronSummary: schedule.cronSummary || schedule.cron,\n      timeZone: schedule.timeZone,\n      expectedNext: schedule.nextOccurrence,\n      lastRunAt: lastRun ? lastRun.t : \"\",\n      lastRunState: lastRun ? lastRun.s : \"\",\n      runsInWindow: runs.length,\n      observedCadenceMinutes: cadenceMs ? Math.round(cadenceMs / 60000) : null,\n      queue: schedule.queue\n    });\n  }\n\n  const severity = { failure_threshold_reached: 4, next_occurrence_overdue: 3, missed_expected_run: 2, no_run_in_window: 1, stop_date_passed: 1 };\n  misfires.sort((left, right) => {\n    const rank = rows => Math.max(...rows.reasons.map(reason => severity[reason] ?? 0));\n    return rank(right) - rank(left) || compareText(String(left.folder), String(right.folder));\n  });\n\n  const errors = state.errors ?? [];\n  const ceilingHit = Boolean(state.ceiling);\n  const partialReasons = [];\n  if (state.ceiling) partialReasons.push(state.ceiling);\n  if (errors.length) partialReasons.push(\"scan_errors\");\n  if (!jobsComplete && partialReasons.indexOf(\"job_history_partial\") === -1) partialReasons.push(\"job_history_partial\");\n\n  return defang({\n    Succeeded: errors.length === 0,\n    Window: { from: config.from, to: config.to, lookbackDays: config.lookbackDays },\n    Totals: {\n      foldersDiscovered: (state.folders ?? []).length,\n      foldersSwept: state.foldersSwept ?? 0,\n      schedulesScanned: schedules.length,\n      enabledSchedules: enabledCount,\n      triggeredJobs: state.counts?.triggeredJobs ?? 0,\n      misfires: misfires.length\n    },\n    Misfires: misfires.slice(0, config.maxRows ?? 50),\n    Coverage: {\n      complete: !ceilingHit && errors.length === 0 && jobsComplete && (state.foldersSwept ?? 0) === (state.folders ?? []).length,\n      partialReasons,\n      foldersDiscovered: (state.folders ?? []).length,\n      foldersSwept: state.foldersSwept ?? 0,\n      jobPagesFetched: state.paging?.jobPages ?? 0,\n      jobHistoryComplete: jobsComplete,\n      jobsCoveredFrom,\n      jobsCoveredTo: config.to,\n      rateLimitRetries: state.paging?.retries ?? 0,\n      rowsTruncated: Math.max(0, misfires.length - (config.maxRows ?? 50)),\n      errors: errors.slice(0, 10)\n    },\n    Error: {}\n  });",
+            "language": "javascript",
+            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+           }
+          },
+          "export": {
+           "as": "{ ...$context, outputs: { ...$context?.outputs, \"Analyze_Trigger_Misfires\": $output } }"
+          },
+          "metadata": {
+           "activityType": "JsInvoke",
+           "displayName": "Detect triggers that did not fire",
+           "fullName": "JsInvoke"
+          }
+         }
+        }
+       ],
+       "catch": {
+        "as": "workflowError",
+        "do": [
+         {
+          "Build_Trigger_Fatal_Error": {
+           "run": {
+            "script": {
+             "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):(?=[\\/\\\\])/gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \":\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \")\n    .replace(/<(?=[a-z][a-z0-9+.-]{1,31}:)/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const task = text(error?.originatingTaskName).toLowerCase().replace(/[^a-z0-9]+/g, \"\");\n  let code = \"WORKFLOW_EXECUTION_FAILED\";\n  let message = \"The trigger misfire scan could not complete.\";\n  if (task === \"initializetriggerscan\") {\n    const match = [error?.title, error?.detail, error?.message].map(text).join(\" \").match(/INPUT_ERROR:([^:\\s]+):INPUT_END/);\n    if (match) {\n      try {\n        const payload = JSON.parse(decodeURIComponent(match[1]));\n        const first = Array.isArray(payload.issues) ? payload.issues[0] : null;\n        if (first && /^[A-Z][A-Z0-9_]{0,99}$/.test(String(first.code ?? \"\"))) {\n          code = String(first.code);\n          message = String(first.message ?? message).slice(0, 300);\n        }\n      } catch { /* generic error stands */ }\n    }\n  }\n  return defang({\n    Succeeded: false, Window: {}, Totals: {}, Misfires: [],\n    Coverage: { complete: false, partialReasons: [\"fatal_error\"], foldersSwept: 0 },\n    Error: { code, message }\n  });",
+             "language": "javascript",
+             "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+            }
+           },
+           "export": {
+            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Build_Trigger_Fatal_Error\": $output } }"
+           },
+           "metadata": {
+            "activityType": "JsInvoke",
+            "displayName": "Build sanitized structured error",
+            "fullName": "JsInvoke"
+           }
+          }
+         }
+        ]
+       },
+       "export": {
+        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Trigger_Scan_Try_Catch\": $output } }"
+       },
+       "metadata": {
+        "activityType": "TryCatch",
+        "displayName": "Scan triggers and their runs safely",
+        "fullName": "TryCatch"
+       }
+      }
+     },
+     {
+      "Response_1": {
+       "response": "${(() => { const result = $context.outputs?.[\"Analyze_Trigger_Misfires\"] ?? $context.outputs?.Build_Trigger_Fatal_Error; return result ?? { Succeeded: false, Window: {}, Totals: {}, Misfires: [], Coverage: { complete: false, partialReasons: ['no_response'] }, Error: { code: 'WORKFLOW_EXECUTION_FAILED', message: 'The trigger misfire scan did not produce a response.' } }; })()}",
+       "markJobAsFailed": false,
+       "then": "end",
+       "export": {
+        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response_1\": $output } }"
+       },
+       "metadata": {
+        "activityType": "Response",
+        "displayName": "Response",
+        "fullName": "Response"
+       }
+      }
+     }
+    ],
+    "metadata": {
+     "activityType": "Sequence",
+     "displayName": "Sequence",
+     "fullName": "Sequence"
+    }
+   }
+  }
+ ],
+ "evaluate": {
+  "mode": "strict",
+  "language": "javascript"
+ }
+}

@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Folders",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "3546b235-e37c-466d-9a69-72771cd027a8",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Folders"
+    },
+    "locks": [],
+    "key": "98dc7cc0-ad31-4096-872c-a48d403fcd33",
+    "files": []
+  }
+}

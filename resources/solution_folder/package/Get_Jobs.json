@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Jobs",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "4c59bcce-906f-4901-8e5e-2110cb298632",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Jobs"
+    },
+    "locks": [],
+    "key": "5a222c2e-3cb9-44a5-8698-e26083a7e8c4",
+    "files": []
+  }
+}

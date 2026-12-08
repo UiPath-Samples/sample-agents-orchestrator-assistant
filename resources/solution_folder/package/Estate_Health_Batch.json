@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Estate_Health_Batch",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "624b9e98-d439-4f50-a154-cbad5a102a20",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Estate_Health_Batch"
+    },
+    "locks": [],
+    "key": "4aad959c-aa54-417b-9817-dbbf10cbe44a",
+    "files": []
+  }
+}

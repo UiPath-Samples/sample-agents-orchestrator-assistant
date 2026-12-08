@@ -1,0 +1,533 @@
+{
+  "document": {
+    "dsl": "1.0.0",
+    "name": "Workflow",
+    "version": "0.0.1",
+    "namespace": "default",
+    "metadata": {
+      "variables": []
+    }
+  },
+  "httpRetryConfig": {
+    "maxRetries": 3,
+    "delayMs": 1000,
+    "networkErrors": true,
+    "statusCodes": [
+      408,
+      429,
+      500,
+      502,
+      503,
+      504
+    ],
+    "backoff": {
+      "strategy": "linear",
+      "maxDelayMs": 120000
+    },
+    "respectRetryAfter": true
+  },
+  "input": {
+    "schema": {
+      "format": "json",
+      "document": {
+        "type": "object",
+        "title": "Inputs",
+        "properties": {
+          "LookbackDays": {
+            "type": "integer",
+            "title": "Lookback days",
+            "description": "Size of the job window ending at To, in days. Defaults to 7, maximum 365. Pages are read oldest first; if the scan stops early, Coverage.coveredTo says how far it got.",
+            "default": 7
+          },
+          "To": {
+            "type": "string",
+            "title": "Window end",
+            "description": "Optional ISO-8601 UTC end of the window, for example 2026-08-25T00:00:00Z. Defaults to now."
+          },
+          "PageSize": {
+            "type": "integer",
+            "title": "Page size",
+            "description": "Jobs requested per page. Defaults to 200.",
+            "default": 200
+          },
+          "MaxPages": {
+            "type": "integer",
+            "title": "Maximum pages",
+            "description": "Page ceiling. Defaults to 100 (20,000 jobs at the default page size).",
+            "default": 100
+          },
+          "MaxJobs": {
+            "type": "integer",
+            "title": "Maximum jobs",
+            "description": "Job ceiling. Defaults to 20000.",
+            "default": 20000
+          },
+          "MaxRuntimeSeconds": {
+            "type": "integer",
+            "title": "Maximum runtime",
+            "description": "Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.",
+            "default": 300
+          },
+          "MinHostSample": {
+            "type": "integer",
+            "title": "Minimum host sample",
+            "description": "Jobs a host/process pair needs before its failure rate is compared. Defaults to 5.",
+            "default": 5
+          },
+          "HostExcessThreshold": {
+            "type": "number",
+            "title": "Host excess threshold",
+            "description": "How far a host's failure rate must exceed the process baseline to be flagged. Defaults to 0.15.",
+            "default": 0.15
+          },
+          "RerunWindow": {
+            "type": "integer",
+            "title": "Rerun window",
+            "description": "Subsequent runs of the same release and version searched for a later success. Defaults to 3.",
+            "default": 3
+          },
+          "MaxSignatures": {
+            "type": "integer",
+            "title": "Maximum signatures",
+            "description": "Fault signatures returned. Defaults to 25.",
+            "default": 25
+          },
+          "MaxRows": {
+            "type": "integer",
+            "title": "Maximum rows",
+            "description": "Rows returned per ranked table. Defaults to 25.",
+            "default": 25
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  "output": {
+    "schema": {
+      "format": "json",
+      "document": {
+        "type": "object",
+        "title": "Outputs",
+        "properties": {
+          "Succeeded": {
+            "type": "boolean",
+            "description": "True when every requested page was collected without error."
+          },
+          "Window": {
+            "type": "object",
+            "description": "The job window requested. If the scan stopped early, Coverage.coveredTo is the newest job time actually read.",
+            "additionalProperties": true
+          },
+          "Totals": {
+            "type": "object",
+            "description": "Jobs scanned, state breakdown, and distinct signature and host counts.",
+            "additionalProperties": true
+          },
+          "Signatures": {
+            "type": "array",
+            "description": "Fault signatures ranked by frequency, each with breadth, HTTP status and URL-host facets, and one sanitized example (markup removed, URLs masked).",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "HostVariance": {
+            "type": "array",
+            "description": "Host and process pairs whose failure rate exceeds the process baseline beyond the threshold.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "RerunSensitivity": {
+            "type": "object",
+            "description": "Share of faulted runs followed by a success of the same release and version. Retry sensitivity, not root cause.",
+            "additionalProperties": true
+          },
+          "FalseGreen": {
+            "type": "array",
+            "description": "Successful parent jobs standing over at least one faulted child.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "Coverage": {
+            "type": "object",
+            "description": "Completeness, ceilings, page errors, rate-limit retries, coveredFrom and coveredTo (the part of the window actually scanned), unresolved parents, and excluded host samples.",
+            "additionalProperties": true
+          },
+          "Error": {
+            "type": "object",
+            "description": "Structured error when the collection could not run.",
+            "additionalProperties": true
+          }
+        }
+      }
+    }
+  },
+  "do": [
+    {
+      "Sequence_1": {
+        "do": [
+          {
+            "WorkflowStart": {
+              "set": "${Object.entries($workflow.definition?.document?.metadata?.variables?.schema?.document?.properties || {}).reduce((acc, [name, def]) => ({ ...acc, [name]: def?.default }), {}) }",
+              "output": {
+                "as": "${$input}"
+              },
+              "export": {
+                "as": "{ ...$context, variables: { ...$context.variables, ...$output } }"
+              },
+              "metadata": {
+                "activityType": "Assign",
+                "displayName": "Workflow start",
+                "fullName": "Assign",
+                "isTransparent": true
+              }
+            }
+          },
+          {
+            "Job_Signal_Try_Catch": {
+              "try": [
+                {
+                  "Initialize_Job_Signal": {
+                    "run": {
+                      "script": {
+                        "code": "// Studio Web types $workflow.input from the input schema joined with $input; reading it\n  // through this keeps the input reads below from being flagged.\n  const untyped = function (value) { return value; };\n  const input = untyped($workflow.input ?? $input ?? {});\n  const text = value => value === undefined || value === null ? \"\" : String(value).trim();\n  const issues = [];\n\n  const intInput = (name, fallback, low, high) => {\n    const raw = input[name];\n    if (raw === undefined || raw === null || text(raw) === \"\") return fallback;\n    const parsed = Number(raw);\n    if (!Number.isInteger(parsed) || parsed < low || parsed > high) {\n      issues.push({ code: \"INVALID_\" + name.toUpperCase(),\n        message: name + \" must be an integer between \" + low + \" and \" + high + \".\" });\n      return fallback;\n    }\n    return parsed;\n  };\n  const numInput = (name, fallback, low, high) => {\n    const raw = input[name];\n    if (raw === undefined || raw === null || text(raw) === \"\") return fallback;\n    const parsed = Number(raw);\n    if (!Number.isFinite(parsed) || parsed < low || parsed > high) {\n      issues.push({ code: \"INVALID_\" + name.toUpperCase(),\n        message: name + \" must be a number between \" + low + \" and \" + high + \".\" });\n      return fallback;\n    }\n    return parsed;\n  };\n\n  const isoPattern = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,7})?Z$/;\n  const nowMs = Date.now();\n  let toIso = text(input.To);\n  if (toIso && !isoPattern.test(toIso)) {\n    issues.push({ code: \"INVALID_TO\", message: \"To must be an ISO-8601 UTC timestamp such as 2026-08-25T00:00:00Z.\" });\n    toIso = \"\";\n  }\n  const toMs = toIso ? Date.parse(toIso) : nowMs;\n  const lookbackDays = intInput(\"LookbackDays\", 7, 1, 365);\n  const fromMs = toMs - lookbackDays * 86400000;\n  const fromIso = new Date(fromMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n  const resolvedToIso = new Date(toMs).toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n\n  const config = {\n    from: fromIso,\n    to: resolvedToIso,\n    lookbackDays,\n    pageSize: intInput(\"PageSize\", 200, 1, 1000),\n    maxPages: intInput(\"MaxPages\", 100, 1, 500),\n    maxJobs: intInput(\"MaxJobs\", 20000, 1, 200000),\n    // Serverless API workflow jobs are stopped at 600 s, so the ceiling stays well under it.\n    maxRuntimeSeconds: intInput(\"MaxRuntimeSeconds\", 300, 10, 480),\n    minHostSample: intInput(\"MinHostSample\", 5, 1, 1000),\n    hostExcessThreshold: numInput(\"HostExcessThreshold\", 0.15, 0.01, 1),\n    rerunWindow: intInput(\"RerunWindow\", 3, 1, 20),\n    maxSignatures: intInput(\"MaxSignatures\", 25, 1, 200),\n    maxRows: intInput(\"MaxRows\", 25, 1, 200),\n    maxParentCandidates: intInput(\"MaxParentCandidates\", 50000, 1000, 500000)\n  };\n\n  if (issues.length) {\n    throw new Error(\"INPUT_ERROR:\" + encodeURIComponent(JSON.stringify({\n      statusCode: 0, issues, context: { window: config.from + \"/\" + config.to }\n    })) + \":INPUT_END\");\n  }\n\n  // State is folded page by page. Nothing per job is retained beyond the compact\n  // parent index, so a 30-day window costs the same as a 1-day window apart from\n  // the number of distinct parents, hosts, releases and signatures.\n  return {\n    config,\n    startedAtMs: nowMs,\n    paging: { skip: 0, pages: 0, done: false, retryPending: false, retries: 0 },\n    // The newest CreationTime read so far: pages run oldest first, so when the scan\n    // stops early this is how far the window was actually covered.\n    lastScanned: \"\",\n    signatures: {},\n    counts: { scanned: 0, byState: {}, kinds: { production: 0, test: 0, development: 0 },\n              byStateExcluded: {} },\n    hosts: {},\n    pairs: {},\n    releaseTotals: {},\n    rerun: { series: {}, faultedTotal: 0, laterSuccess: 0, releases: {} },\n    parents: {},\n    parentsIndexed: 0,\n    parentsTruncated: 0,\n    names: [],\n    nameIds: {},\n    children: {},\n    errors: [],\n    ceiling: \"\"\n  };",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                      }
+                    },
+                    "export": {
+                      "as": "{ ...$context, outputs: { ...$context?.outputs, \"Initialize_Job_Signal\": $output } }"
+                    },
+                    "metadata": {
+                      "activityType": "JsInvoke",
+                      "displayName": "Validate inputs and open the window",
+                      "fullName": "JsInvoke"
+                    }
+                  }
+                },
+                {
+                  "Do_While_Job_Pages": {
+                    "for": {
+                      "in": "${ [1] }"
+                    },
+                    "doWhile": "${!Boolean($context.outputs?.[\"Job_Signal_State\"]?.paging?.done)}",
+                    "do": [
+                      {
+                        "Do_While_Job_Pages#Body": {
+                          "do": [
+                            {
+                              "Prepare_Job_Page": {
+                                "run": {
+                                  "script": {
+                                    "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Job_Signal_State\"] ?? $context.outputs?.[\"Initialize_Job_Signal\"] ?? {});\n  const config = state.config ?? {};\n  const paging = state.paging ?? { skip: 0 };\n\n  // Only the fields the four analyses need. Keeping the projection tight is what\n  // makes a 20k-job window affordable inside workflow context.\n  const select = [\n    \"Key\", \"State\", \"CreationTime\", \"StartTime\", \"EndTime\", \"ReleaseName\",\n    \"ReleaseVersionId\", \"HostMachineName\", \"Info\", \"JobError\", \"ErrorCode\",\n    \"ParentJobKey\", \"OrganizationUnitId\", \"OrganizationUnitFullyQualifiedName\",\n    /* What kind of run this was. Without these three a Test Manager run and a scheduled\n       production run are indistinguishable, so a failing test counts as an outage. */\n    \"SourceType\", \"ProcessType\", \"ServerlessJobType\"\n  ].join(\",\");\n\n  return {\n    // True when the last request was rate limited: the workflow waits before this retry.\n    retryWait: Boolean(paging.retryPending),\n    endpoint: \"/odata/Jobs\",\n    headers: {},\n    query: {\n      \"$select\": select,\n      \"$filter\": \"CreationTime ge \" + config.from + \" and CreationTime le \" + config.to,\n      // Id breaks ties, so jobs created in the same instant are not skipped or read twice across pages.\n      \"$orderby\": \"CreationTime asc,Id asc\",\n      \"$top\": String(config.pageSize ?? 200),\n      \"$skip\": String(paging.skip ?? 0),\n      \"$count\": \"true\"\n    }\n  };",
+                                    "language": "javascript",
+                                    "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                                  }
+                                },
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Prepare_Job_Page\": $output } }"
+                                },
+                                "metadata": {
+                                  "activityType": "JsInvoke",
+                                  "displayName": "Build the next Jobs page request",
+                                  "fullName": "JsInvoke"
+                                }
+                              }
+                            },
+                            {
+                              "If_Job_Page_Retry#Wrapper": {
+                                "do": [
+                                  {
+                                    "If_Job_Page_Retry": {
+                                      "switch": [
+                                        {
+                                          "case": {
+                                            "when": "${Boolean($context.outputs?.Prepare_Job_Page?.retryWait)}",
+                                            "then": "If_Job_Page_Retry#Then"
+                                          }
+                                        },
+                                        {
+                                          "default": {
+                                            "then": "If_Job_Page_Retry#Else"
+                                          }
+                                        }
+                                      ],
+                                      "metadata": {
+                                        "displayName": "If the last request was rate limited"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "If_Job_Page_Retry#Then": {
+                                      "do": [
+                                        {
+                                          "Wait_Job_Page_Retry": {
+                                            "wait": {
+                                              "minutes": 0,
+                                              "seconds": 30,
+                                              "milliseconds": 0
+                                            },
+                                            "export": {
+                                              "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Job_Page_Retry\": $output } }"
+                                            },
+                                            "metadata": {
+                                              "activityType": "Wait",
+                                              "displayName": "Wait 30 seconds before the one retry after HTTP 429",
+                                              "fullName": "Wait"
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "then": "exit"
+                                    }
+                                  },
+                                  {
+                                    "If_Job_Page_Retry#Else": {
+                                      "do": [
+                                        {
+                                          "Wait_Job_Page_Pace": {
+                                            "wait": {
+                                              "minutes": 0,
+                                              "seconds": 0,
+                                              "milliseconds": 750
+                                            },
+                                            "export": {
+                                              "as": "{ ...$context, outputs: { ...$context?.outputs, \"Wait_Job_Page_Pace\": $output } }"
+                                            },
+                                            "metadata": {
+                                              "activityType": "Wait",
+                                              "displayName": "Pace requests to about 80 a minute",
+                                              "fullName": "Wait"
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "then": "exit"
+                                    }
+                                  }
+                                ],
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"If_Job_Page_Retry\": $output } }"
+                                },
+                                "metadata": {
+                                  "activityType": "If",
+                                  "displayName": "If the last request was rate limited",
+                                  "fullName": "If"
+                                }
+                              }
+                            },
+                            {
+                              "Job_Page_Try_Catch": {
+                                "try": [
+                                  {
+                                    "Job_Page_Request": {
+                                      "call": "UiPath.IntSvc",
+                                      "export": {
+                                        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Page_Request\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request }, \"Job_Page_Response\": { statusCode: $output?.statusCode,headers: $output?.headers,content: $output?.content,request: $output?.request } } }"
+                                      },
+                                      "with": {
+                                        "connector": "uipath-uipath-orchestrator",
+                                        "connectionId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                        "connectionResourceId": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+                                        "proxyToVendorAPI": true,
+                                        "method": "POST",
+                                        "endpoint": "/http-request",
+                                        "headers": {
+                                          "Content-Type": "application/json"
+                                        },
+                                        "bodyParameters": {
+                                          "method": "GET",
+                                          "url": "${String($context.outputs?.Prepare_Job_Page?.endpoint ?? '')}",
+                                          "headers": "${$context.outputs?.Prepare_Job_Page?.headers ?? {}}",
+                                          "query": "${$context.outputs?.Prepare_Job_Page?.query ?? {}}"
+                                        }
+                                      },
+                                      "metadata": {
+                                        "activityType": "Connector",
+                                        "configuration": "{\"essentialConfiguration\":{\"connectorVersion\":null,\"executionType\":null,\"instanceParameters\":{\"connectorKey\":\"uipath-uipath-orchestrator\",\"objectName\":\"httpRequest\",\"httpMethod\":\"POST\",\"activityType\":\"Generic\",\"version\":\"1.0.0\",\"operation\":\"create\",\"supportsStreaming\":false},\"objectName\":\"httpRequest\",\"operation\":\"create\",\"packageVersion\":\"1.0.0\",\"httpMethod\":null,\"path\":\"/http-request\"},\"optionalConfiguration\":{\"_textBlocks\":[],\"objectActions\":null,\"connectorName\":null,\"agentIdentity\":null,\"maxPageSize\":null,\"customFieldsRequestDetails\":null,\"jobArguments\":null,\"isAutopilotInvalidConfig\":false,\"additionalHeaders\":null,\"cachedLookupValues\":[],\"cachedBrowserItems\":[],\"cachedPropertyMappings\":[],\"primaryKeys\":[],\"objectDisplayName\":null,\"baseObject\":null,\"eventMode\":null,\"eventOperation\":null,\"language\":\"en-US\",\"hasBreakingChanges\":null,\"fieldsContainer\":{\"outputTypeDefinition\":null,\"outputJsonSchema\":null,\"hasFileOutput\":false,\"populateOutputFields\":false,\"inputFields\":[{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"method\",\"name\":\"method\",\"displayName\":\"Method\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"url\",\"name\":\"url\",\"displayName\":\"Endpoint\",\"type\":\"string\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":true,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"headers\",\"name\":\"headers\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"query\",\"name\":\"query\",\"type\":\"object\",\"format\":\"dictionary<string,inargument<string>>\",\"primaryKey\":false,\"fieldActions\":null,\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":false,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"assemblyQualifiedName\":\"DICTIONARY<STRING,INARGUMENT<STRING>>\",\"isValueType\":false},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null},{\"typeScriptDefinition\":null,\"useUrlInput\":false,\"id\":\"body\",\"name\":\"body\",\"type\":\"string\",\"primaryKey\":false,\"design\":{\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}]},\"fieldActions\":[{\"actionType\":\"hide\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"GET\"]}]},{\"actionType\":\"show\",\"rules\":[{\"type\":\"field\",\"refFieldName\":\"method\",\"refFieldValues\":[\"POST\",\"PUT\",\"DELETE\",\"PATCH\"],\"isWorkflowExpression\":true}]}],\"searchable\":false,\"searchableJoins\":null,\"required\":false,\"request\":true,\"response\":true,\"responseCurated\":false,\"fieldLocation\":\"body\",\"onCanvas\":null,\"isJitField\":false,\"isFieldActionParent\":false,\"isMainResponseField\":false,\"isMethodParameter\":false,\"isBackgroundField\":false,\"filterTree\":null,\"filterNeedsRefresh\":null,\"arrayInputPaths\":null,\"clrType\":{\"_elementType\":null,\"_isNullable\":false,\"isArray\":false,\"genericTypeArguments\":[],\"fullName\":null,\"name\":\"String\",\"assemblyQualifiedName\":\"String\",\"isValueType\":true},\"forceExpressionEditor\":false,\"requiredGroups\":null,\"disableExpressions\":false,\"backingField\":null,\"searchableDisplayName\":null,\"selectedResourceId\":null}],\"outputFields\":[],\"jitTypeNeedsRefresh\":false}}}",
+                                        "displayName": "Orchestrator Jobs page",
+                                        "fullName": "Connector",
+                                        "uiPathActivityTypeId": "7a15fc26-1372-3e5e-a7b8-5b8c97cd0fc3",
+                                        "assemblyQualifiedName": "Connector"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "Accumulate_Job_Page": {
+                                      "run": {
+                                        "script": {
+                                          "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Job_Signal_State\"] ?? $context.outputs?.[\"Initialize_Job_Signal\"] ?? {});\n  const source = untyped($context.outputs?.[\"Job_Page_Response\"] ?? {});\n  const config = state.config ?? {};\n  const statusCode = Number(source?.statusCode ?? 0) || 0;\n\n  const parse = value => {\n    if (value === undefined || value === null) return {};\n    if (typeof value === \"object\") return value;\n    try { return JSON.parse(String(value)); } catch { return {}; }\n  };\n  const content = parse(source?.content);\n  const rows = Array.isArray(content?.value) ? content.value : [];\n\n  if (statusCode < 200 || statusCode >= 300) {\n    // HTTP 429: wait and retry the same page once; a second 429 ends the scan.\n    if (statusCode === 429 && !state.paging?.retryPending) {\n      return { ...state, paging: { ...(state.paging ?? {}), retryPending: true, retries: (state.paging?.retries ?? 0) + 1, lastPageSize: 0 } };\n    }\n    return {\n      ...state,\n      errors: [...(state.errors ?? []), { page: state.paging?.pages ?? 0, statusCode,\n        code: statusCode === 429 ? \"RATE_LIMITED\" : \"JOBS_PAGE_FAILED\",\n        message: \"Orchestrator returned status \" + statusCode + (statusCode === 429 ? \" again after one retry.\" : \".\") }],\n      paging: { ...(state.paging ?? {}), done: true, retryPending: false, lastPageSize: 0 },\n      ceiling: state.ceiling || (statusCode === 429 ? \"rate_limited\" : \"page_error\")\n    };\n  }\n\n  const clean = value => String(value ?? \"\")\n    .replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \")\n    .replace(/\\s+/g, \" \")\n    .trim();\n\n  // Job messages carry remote content verbatim -- live data contains third-party\n  // HTML from failing sites. Strip markup and control characters before any of it\n  // reaches an example, and never retain the raw body.\n  const fingerprint = raw => {\n    const original = clean(raw);\n    const facets = { httpStatus: \"\", urlHost: \"\" };\n    const status = original.match(/HTTP Status:\\s*(\\d{3})/i);\n    if (status) facets.httpStatus = status[1];\n    const url = original.match(/https?:\\/\\/([A-Za-z0-9.\\-]{1,120})/);\n    if (url) facets.urlHost = url[1];\n    // Strip markup first so neither the signature nor the retained example can\n    // carry remote HTML into an agent's context.\n    const stripped = original.replace(/<\\/?[A-Za-z][^>]{0,200}>/g, \" \").replace(/\\s+/g, \" \").trim();\n    let masked = stripped.replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, \"<guid>\");\n    masked = masked.replace(/https?:\\/\\/[^\\s\"'<>]+/g, \"<url>\");\n    masked = masked.replace(/\\d{4}-\\d{2}-\\d{2}[T ][0-9:.]+Z?/g, \"<ts>\");\n    masked = masked.replace(/HTTP Status:\\s*\\d{3}/gi, \"HTTP Status: <status>\");\n    masked = masked.replace(/\\b\\d+\\b/g, \"<n>\");\n    masked = masked.replace(/\\s+/g, \" \").trim();\n    // URLs are masked in the example too: it is shown to the agent by default.\n    const example = stripped.replace(/https?:\\/\\/[^\\s\"'<>]+/g, \"<url>\").slice(0, 200);\n    return { key: masked.slice(0, 160) || \"[no message]\", facets, example };\n  };\n\n  // Every aggregate is folded in place; the previous per-job array is gone.\n  // Maps keyed by Orchestrator data (messages, process, host and folder names) have no\n  // prototype, so a key such as constructor or __proto__ is ordinary data.\n  const dict = source => {\n    const map = { __proto__: null };\n    for (const [key, value] of Object.entries(source ?? {})) map[key] = value;\n    return map;\n  };\n  const signatures = dict(state.signatures);\n  const byState = { ...(state.counts?.byState ?? {}) };\n  const byStateExcluded = { ...(state.counts?.byStateExcluded ?? {}) };\n  const kinds = { ...(state.counts?.kinds ?? { production: 0, test: 0, development: 0 }) };\n\n  /* Which runs are not production, on the values Orchestrator actually reports rather than on\n     guesses at release names. Manual is production on purpose: an operator starting a job is a\n     real run, and calling it a test would hide genuine failures. */\n  const TEST_SOURCES = [\"TestManager\", \"PerformanceTesting\"];\n  const DESIGNER_SOURCES = [\"StudioDesktop\", \"StudioWeb\"];\n  const TEST_SERVERLESS = [\"LoadTest\", \"PlaywrightTest\"];\n  const classify = row => {\n    const processType = String(row?.ProcessType ?? \"\");\n    const sourceType = String(row?.SourceType ?? \"\");\n    const serverless = String(row?.ServerlessJobType ?? \"\");\n    if (processType === \"TestAutomationProcess\") return \"test\";\n    if (TEST_SOURCES.indexOf(sourceType) !== -1) return \"test\";\n    if (TEST_SERVERLESS.indexOf(serverless) !== -1) return \"test\";\n    if (serverless === \"StudioWebDesigner\") return \"development\";\n    if (DESIGNER_SOURCES.indexOf(sourceType) !== -1) return \"development\";\n    return \"production\";\n  };\n  const hosts = dict(state.hosts);\n  const pairs = dict(state.pairs);\n  const releaseTotals = dict(state.releaseTotals);\n  const rerun = {\n    series: dict(state.rerun?.series),\n    faultedTotal: state.rerun?.faultedTotal ?? 0,\n    laterSuccess: state.rerun?.laterSuccess ?? 0,\n    releases: dict(state.rerun?.releases)\n  };\n  const parents = dict(state.parents);\n  let parentsIndexed = state.parentsIndexed ?? 0;\n  let parentsTruncated = state.parentsTruncated ?? 0;\n  const names = [...(state.names ?? [])];\n  const nameIds = { ...(state.nameIds ?? {}) };\n  const children = dict(state.children);\n  // Parents are indexed by the first 64 bits of the job GUID; release and folder\n  // names are interned so a 30-day estate costs tens of bytes per job, not hundreds.\n  const shortKey = value => String(value ?? \"\").replace(/-/g, \"\").slice(0, 16);\n  // nameIds keys carry an \"n:\" prefix, so no release or folder name can match an\n  // inherited property such as constructor or __proto__.\n  const intern = value => {\n    const slot = \"n:\" + value;\n    if (slot in nameIds) return nameIds[slot];\n    const id = names.length;\n    names.push(value);\n    nameIds[slot] = id;\n    return id;\n  };\n  let scanned = state.counts?.scanned ?? 0;\n  let lastScanned = state.lastScanned ?? \"\";\n  const window = config.rerunWindow ?? 3;\n  const maxParents = config.maxParentCandidates ?? 50000;\n\n  for (const row of rows) {\n    scanned += 1;\n    const rowCreated = String(row?.CreationTime ?? \"\");\n    if (rowCreated && rowCreated > lastScanned) lastScanned = rowCreated;\n    const jobState = String(row?.State ?? \"Unknown\");\n\n    /* A failing test run is not a service-health problem, so it is counted and then left out\n       of every signal below. byState stays aligned with the signals by holding production\n       only; byStateExcluded carries the rest so nothing disappears. */\n    const kind = classify(row);\n    kinds[kind] = (kinds[kind] ?? 0) + 1;\n    if (kind !== \"production\") {\n      byStateExcluded[jobState] = (byStateExcluded[jobState] ?? 0) + 1;\n      continue;\n    }\n    byState[jobState] = (byState[jobState] ?? 0) + 1;\n\n    const key = String(row?.Key ?? \"\");\n    const release = String(row?.ReleaseName ?? \"\");\n    const host = String(row?.HostMachineName ?? \"\");\n    const parentKey = row?.ParentJobKey ? String(row.ParentJobKey) : \"\";\n    const folder = String(row?.OrganizationUnitFullyQualifiedName ?? \"\");\n    const created = String(row?.CreationTime ?? \"\");\n    if (host) hosts[host] = true;\n\n    // 2. Host variance inputs: per host/release pair and per release totals over\n    // terminal outcomes only.\n    if (jobState === \"Successful\" || jobState === \"Faulted\") {\n      const pairKey = (host || \"<none>\") + \"||\" + (release || \"<none>\");\n      const pair = pairs[pairKey] ?? { host: host || \"<none>\", release: release || \"<none>\", total: 0, faulted: 0 };\n      pair.total += 1;\n      if (jobState === \"Faulted\") pair.faulted += 1;\n      pairs[pairKey] = pair;\n      const totals = releaseTotals[release || \"<none>\"] ?? { total: 0, faulted: 0 };\n      totals.total += 1;\n      if (jobState === \"Faulted\") totals.faulted += 1;\n      releaseTotals[release || \"<none>\"] = totals;\n    }\n\n    // 3. Rerun sensitivity, folded in arrival order (pages are $orderby CreationTime asc).\n    // Each faulted run waits for up to `window` later runs of the same release and\n    // version; a Successful one among them counts it as retry-sensitive.\n    const seriesKey = (release || \"<none>\") + \"@@\" + String(row?.ReleaseVersionId ?? \"\");\n    const pending = rerun.series[seriesKey] ?? [];\n    const stillPending = [];\n    for (const left of pending) {\n      if (jobState === \"Successful\") {\n        rerun.laterSuccess += 1;\n        rerun.releases[release || \"<none>\"] = (rerun.releases[release || \"<none>\"] ?? 0) + 1;\n      } else if (left > 1) {\n        stillPending.push(left - 1);\n      }\n    }\n    if (jobState === \"Faulted\") {\n      rerun.faultedTotal += 1;\n      stillPending.push(window);\n    }\n    if (stillPending.length) rerun.series[seriesKey] = stillPending;\n    else delete rerun.series[seriesKey];\n\n    // 4. False green inputs. Children aggregate per parent. Every job is indexed\n    // compactly as a potential parent (a child can itself be a parent): Successful\n    // ones carry release|folder|created, others an empty string, so that an\n    // out-of-window parent can still be told apart from a non-successful one.\n    if (parentKey) {\n      const bucket = children[parentKey] ?? { total: 0, faulted: 0, releases: dict() };\n      bucket.releases = dict(bucket.releases);\n      bucket.total += 1;\n      if (jobState === \"Faulted\") {\n        bucket.faulted += 1;\n        if (release && Object.keys(bucket.releases).length < 5) bucket.releases[release] = true;\n      }\n      children[parentKey] = bucket;\n    }\n    if (key) {\n      if (parentsIndexed < maxParents) {\n        parents[shortKey(key)] = jobState === \"Successful\"\n          ? intern(release) + \"|\" + intern(folder) + \"|\" + created\n          : \"\";\n        parentsIndexed += 1;\n      } else {\n        parentsTruncated += 1;\n      }\n    }\n\n    // 1. Fault signatures.\n    if (jobState !== \"Faulted\") continue;\n    // Live evidence: JobError is populated on ~2% of jobs while Info carries the\n    // real message on every faulted one, so Info leads the precedence chain.\n    const raw = row?.Info || row?.JobError || (\"[no message] \" + (row?.ErrorCode ?? \"unknown\"));\n    const { key: signatureKey, facets, example } = fingerprint(raw);\n    const bucket = signatures[signatureKey] ?? {\n      count: 0, releases: dict(), hosts: dict(), folders: dict(), httpStatuses: dict(), urlHosts: dict(),\n      firstSeen: \"\", lastSeen: \"\", example: \"\"\n    };\n    for (const field of [\"releases\", \"hosts\", \"folders\", \"httpStatuses\", \"urlHosts\"]) bucket[field] = dict(bucket[field]);\n    bucket.count += 1;\n    if (release) bucket.releases[release] = true;\n    if (host) bucket.hosts[host] = true;\n    if (folder) bucket.folders[folder] = true;\n    if (facets.httpStatus) bucket.httpStatuses[facets.httpStatus] = true;\n    if (facets.urlHost) bucket.urlHosts[facets.urlHost] = true;\n    if (created && (!bucket.firstSeen || created < bucket.firstSeen)) bucket.firstSeen = created;\n    if (created && (!bucket.lastSeen || created > bucket.lastSeen)) bucket.lastSeen = created;\n    if (!bucket.example) bucket.example = example;\n    signatures[signatureKey] = bucket;\n  }\n\n  return {\n    ...state,\n    signatures,\n    counts: { scanned, byState, kinds, byStateExcluded,\n              total: Number(content?.[\"@odata.count\"] ?? 0) || state.counts?.total || 0 },\n    hosts,\n    pairs,\n    releaseTotals,\n    rerun,\n    parents,\n    parentsIndexed,\n    parentsTruncated,\n    names,\n    nameIds,\n    children,\n    lastScanned,\n    paging: { ...(state.paging ?? {}), retryPending: false, lastPageSize: rows.length }\n  };",
+                                          "language": "javascript",
+                                          "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                                        }
+                                      },
+                                      "export": {
+                                        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Signal_State\": $output } }"
+                                      },
+                                      "metadata": {
+                                        "activityType": "JsInvoke",
+                                        "displayName": "Fold the page into signal state",
+                                        "fullName": "JsInvoke"
+                                      }
+                                    }
+                                  }
+                                ],
+                                "catch": {
+                                  "as": "workflowError",
+                                  "do": [
+                                    {
+                                      "Record_Job_Page_Error": {
+                                        "run": {
+                                          "script": {
+                                            "code": "// Studio Web types each step's output from the step that wrote it; reading it\n  // through this keeps those inferred types from flagging the property reads below.\n  const untyped = function (value) { return value; };\n  const state = untyped($context.outputs?.[\"Job_Signal_State\"] ?? $context.outputs?.[\"Initialize_Job_Signal\"] ?? {});\n  const error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const statusCandidates = [error?.data?.cause?.statusCode, error?.data?.cause?.code, error?.status];\n  const statusCode = statusCandidates\n    .map(candidate => Number(candidate))\n    .find(candidate => Number.isInteger(candidate) && candidate >= 0 && candidate <= 599) ?? 0;\n\n  // HTTP 429: wait and retry the same page once (the workflow waits before the retry).\n  if (statusCode === 429 && !state.paging?.retryPending) {\n    return { ...state, paging: { ...(state.paging ?? {}), retryPending: true, retries: (state.paging?.retries ?? 0) + 1, lastPageSize: 0 } };\n  }\n  const limited = statusCode === 429;\n  // A page failure, or a second 429, ends collection and is reported as partial\n  // coverage rather than silently yielding a short, complete-looking result.\n  return {\n    ...state,\n    errors: [...(state.errors ?? []), {\n      page: state.paging?.pages ?? 0,\n      statusCode,\n      code: limited ? \"RATE_LIMITED\" : \"JOBS_PAGE_FAILED\",\n      message: (limited ? \"Rate limited again after one retry: \" : \"\") +\n        (text(error?.title || error?.detail || error?.message).replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, \" \").slice(0, 300) || \"The Jobs page request failed.\")\n    }],\n    paging: { ...(state.paging ?? {}), done: true, retryPending: false, lastPageSize: 0 },\n    ceiling: state.ceiling || (limited ? \"rate_limited\" : \"page_error\")\n  };",
+                                            "language": "javascript",
+                                            "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                                          }
+                                        },
+                                        "export": {
+                                          "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Signal_State\": $output } }"
+                                        },
+                                        "metadata": {
+                                          "activityType": "JsInvoke",
+                                          "displayName": "Record a page failure as partial coverage",
+                                          "fullName": "JsInvoke"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Page_Try_Catch\": $output } }"
+                                },
+                                "metadata": {
+                                  "activityType": "TryCatch",
+                                  "displayName": "Fetch one Jobs page safely",
+                                  "fullName": "TryCatch"
+                                }
+                              }
+                            },
+                            {
+                              "Job_Page_Iteration": {
+                                "run": {
+                                  "script": {
+                                    "code": "// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst state = untyped($context.outputs?.[\"Job_Signal_State\"] ?? $context.outputs?.[\"Initialize_Job_Signal\"] ?? {});\n  // Matches the Wait_Job_Page_Retry task in Workflow.json.\n  const RETRY_WAIT_SECONDS = 30;\n  const config = state.config ?? {};\n  const paging = state.paging ?? {};\n  if (paging.done) return state;\n  const elapsedNow = (Date.now() - (state.startedAtMs ?? Date.now())) / 1000;\n\n  // A rate-limited page is retried once, after a 30-second wait, without advancing.\n  // When that wait would cross the runtime ceiling, the scan stops instead.\n  if (paging.retryPending) {\n    if (elapsedNow + RETRY_WAIT_SECONDS >= (config.maxRuntimeSeconds ?? 300)) {\n      return {\n        ...state,\n        errors: [...(state.errors ?? []), { page: paging.pages ?? 0, statusCode: 429, code: \"RATE_LIMITED\",\n          message: \"Orchestrator rate limited the Jobs page and the retry would cross the runtime ceiling.\" }],\n        ceiling: state.ceiling || \"rate_limited\",\n        paging: { ...paging, retryPending: false, done: true }\n      };\n    }\n    return state;\n  }\n\n  const pages = (paging.pages ?? 0) + 1;\n  const lastPageSize = paging.lastPageSize ?? 0;\n  const scanned = state.counts?.scanned ?? 0;\n  const elapsedSeconds = elapsedNow;\n\n  let done = false;\n  let ceiling = state.ceiling || \"\";\n  if (lastPageSize < (config.pageSize ?? 200)) done = true;              // short page: end of data\n  if (!done && pages >= (config.maxPages ?? 50)) { done = true; ceiling = ceiling || \"max_pages\"; }\n  if (!done && scanned >= (config.maxJobs ?? 20000)) { done = true; ceiling = ceiling || \"max_jobs\"; }\n  if (!done && elapsedSeconds >= (config.maxRuntimeSeconds ?? 300)) { done = true; ceiling = ceiling || \"max_runtime\"; }\n\n  return {\n    ...state,\n    ceiling,\n    paging: { ...paging, pages, skip: (paging.skip ?? 0) + lastPageSize, done }\n  };",
+                                    "language": "javascript",
+                                    "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                                  }
+                                },
+                                "export": {
+                                  "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Signal_State\": $output } }"
+                                },
+                                "metadata": {
+                                  "activityType": "JsInvoke",
+                                  "displayName": "Advance paging and apply ceilings",
+                                  "fullName": "JsInvoke"
+                                }
+                              }
+                            }
+                          ],
+                          "export": {
+                            "as": "{ ...$context, outputs: { ...$context?.outputs, \"Do_While_Job_Pages\": { iterations: (($context?.outputs?.Do_While_Job_Pages?.iterations ?? 0) + 1) } } }"
+                          }
+                        }
+                      }
+                    ],
+                    "output": {
+                      "as": "${$context.outputs.Do_While_Job_Pages}"
+                    },
+                    "metadata": {
+                      "activityType": "DoWhile",
+                      "displayName": "Page through the job window",
+                      "fullName": "DoWhile"
+                    }
+                  }
+                },
+                {
+                  "Analyze_Job_Signals": {
+                    "run": {
+                      "script": {
+                        "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):(?=[\\/\\\\])/gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \":\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \")\n    .replace(/<(?=[a-z][a-z0-9+.-]{1,31}:)/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\n// Plain code-unit order: Studio Web's string type has no localeCompare, and a fixed\n// order keeps the report the same on every runtime.\nconst compareText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);\nconst state = untyped($context.outputs?.[\"Job_Signal_State\"] ?? $context.outputs?.[\"Initialize_Job_Signal\"] ?? {});\n  const config = state.config ?? {};\n  const errors = state.errors ?? [];\n\n  const size = value => Object.keys(value ?? {}).length;\n\n  // 1. Fault signatures. Ranked by frequency; breadth is reported separately as\n  // `systemic` rather than folded into the rank, because a high-volume failure\n  // confined to one process outranks a rare one spread across two.\n  const signatures = Object.entries(state.signatures ?? {})\n    .map(([key, bucket]) => ({\n      signature: key,\n      count: bucket.count,\n      distinctReleases: size(bucket.releases),\n      distinctHosts: size(bucket.hosts),\n      distinctFolders: size(bucket.folders),\n      httpStatuses: Object.keys(bucket.httpStatuses ?? {}).sort(),\n      urlHosts: Object.keys(bucket.urlHosts ?? {}).slice(0, 5),\n      systemic: size(bucket.releases) > 1,\n      firstSeen: bucket.firstSeen,\n      lastSeen: bucket.lastSeen,\n      example: bucket.example\n    }))\n    .sort((left, right) => right.count - left.count || compareText(left.signature, right.signature));\n  const signaturesReturned = signatures.slice(0, config.maxSignatures ?? 25);\n\n  // 2. Host variance from the folded host/release pairs. Ephemeral serverless\n  // hosts each run a handful of jobs, so a minimum sample is mandatory; anything\n  // below it is reported as excluded rather than as an absence of variance.\n  const pairs = state.pairs ?? {};\n  const releaseTotals = state.releaseTotals ?? {};\n  const minSample = config.minHostSample ?? 5;\n  const threshold = config.hostExcessThreshold ?? 0.15;\n  let hostsExcludedForSample = 0;\n  const hostVariance = [];\n  for (const pair of Object.values(pairs)) {\n    if (pair.total < minSample) { hostsExcludedForSample += 1; continue; }\n    const hostRate = pair.faulted / pair.total;\n    const totals = releaseTotals[pair.release] ?? { total: 0, faulted: 0 };\n    const baseline = totals.total ? totals.faulted / totals.total : 0;\n    if (hostRate > baseline + threshold) {\n      hostVariance.push({\n        host: pair.host, release: pair.release, jobs: pair.total,\n        hostFailureRate: Math.round(hostRate * 1000) / 1000,\n        processBaselineRate: Math.round(baseline * 1000) / 1000,\n        excess: Math.round((hostRate - baseline) * 1000) / 1000\n      });\n    }\n  }\n  hostVariance.sort((left, right) => right.excess - left.excess || right.jobs - left.jobs);\n\n  // 3. Rerun sensitivity was folded while paging. A faulted run followed by a\n  // success of the same release and version within the window is retry-sensitive\n  // -- evidence about the failure's nature, explicitly NOT a root cause.\n  const rerun = state.rerun ?? { faultedTotal: 0, laterSuccess: 0, releases: {} };\n  const rerunSensitivity = {\n    faultedConsidered: rerun.faultedTotal ?? 0,\n    laterSuccessCandidates: rerun.laterSuccess ?? 0,\n    rate: rerun.faultedTotal ? Math.round(((rerun.laterSuccess ?? 0) / rerun.faultedTotal) * 1000) / 1000 : 0,\n    windowRuns: config.rerunWindow ?? 3,\n    topReleases: Object.entries(rerun.releases ?? {})\n      .sort((left, right) => right[1] - left[1] || compareText(left[0], right[0]))\n      .slice(0, config.maxRows ?? 25)\n      .map(([release, count]) => ({ release, candidates: count })),\n    interpretation: \"Retry sensitivity only. A high rate indicates transient or environmental failure; it is not a root cause.\"\n  };\n\n  // 4. False green. A successful parent standing over a faulted child is the\n  // pattern that quietly erodes trust in every green dashboard above it.\n  const parents = state.parents ?? {};\n  const names = state.names ?? [];\n  const children = state.children ?? {};\n  const shortKey = value => String(value ?? \"\").replace(/-/g, \"\").slice(0, 16);\n  const falseGreen = [];\n  let parentsUnresolved = 0;\n  for (const [parentKey, kids] of Object.entries(children)) {\n    const indexKey = shortKey(parentKey);\n    if (!(indexKey in parents) || indexKey in {}) { parentsUnresolved += 1; continue; }\n    const packed = parents[indexKey];\n    if (!packed) continue; // parent seen but not Successful\n    if (!kids.faulted) continue;\n    const [releaseId, folderId, parentCreated] = packed.split(\"|\");\n    const parentRelease = names[Number(releaseId)] ?? \"\";\n    const parentFolder = names[Number(folderId)] ?? \"\";\n    falseGreen.push({\n      parentJobKey: parentKey,\n      parentRelease,\n      parentFolder,\n      parentCreated,\n      faultedChildren: kids.faulted,\n      totalChildren: kids.total,\n      childReleases: Object.keys(kids.releases ?? {}).slice(0, 5)\n    });\n  }\n  falseGreen.sort((left, right) => right.faultedChildren - left.faultedChildren);\n\n  const ceilingHit = Boolean(state.ceiling);\n  const partialReasons = [];\n  if (state.ceiling) partialReasons.push(state.ceiling);\n  if (errors.length) partialReasons.push(\"page_errors\");\n  if (parentsUnresolved) partialReasons.push(\"parents_outside_window\");\n  if (state.parentsTruncated) partialReasons.push(\"parent_candidates_ceiling\");\n  const reportTruncated = signatures.length > signaturesReturned.length;\n  // Pages run oldest first, so a scan that stopped early (a ceiling, a page error or a\n  // rate limit) covers the window only up to the newest job it read.\n  const stoppedEarly = Boolean(state.ceiling) || errors.length > 0;\n  const coveredTo = stoppedEarly ? (state.lastScanned || config.from) : config.to;\n\n  return defang({\n    Succeeded: errors.length === 0,\n    Window: { from: config.from, to: config.to, lookbackDays: config.lookbackDays },\n    Totals: {\n      jobsScanned: state.counts?.scanned ?? 0,\n      reportedTotal: state.counts?.total ?? 0,\n      /* Production only, so it lines up with every signal below. */\n      byState: state.counts?.byState ?? {},\n      jobKinds: state.counts?.kinds ?? { production: 0, test: 0, development: 0 },\n      excludedByState: state.counts?.byStateExcluded ?? {},\n      scopeNote: \"Signatures, HostVariance, RerunSensitivity and FalseGreen cover production \"\n        + \"jobs only. Test automation, Test Manager, performance and Playwright runs count as \"\n        + \"test; Studio Desktop, Studio Web and designer runs count as development. A manual \"\n        + \"start from Orchestrator counts as production.\",\n      distinctSignatures: signatures.length,\n      distinctHosts: size(state.hosts)\n    },\n    Signatures: signaturesReturned,\n    HostVariance: hostVariance.slice(0, config.maxRows ?? 25),\n    RerunSensitivity: rerunSensitivity,\n    FalseGreen: falseGreen.slice(0, config.maxRows ?? 25),\n    Coverage: {\n      complete: !ceilingHit && errors.length === 0 && parentsUnresolved === 0 && !state.parentsTruncated,\n      partialReasons,\n      coveredFrom: config.from,\n      coveredTo,\n      windowFullyScanned: !stoppedEarly,\n      rateLimitRetries: state.paging?.retries ?? 0,\n      pagesFetched: state.paging?.pages ?? 0,\n      jobsScanned: state.counts?.scanned ?? 0,\n      parentsUnresolved,\n      parentsTruncated: state.parentsTruncated ?? 0,\n      hostsExcludedForSample,\n      reportTruncated,\n      signaturesTruncated: Math.max(0, signatures.length - signaturesReturned.length),\n      errors: errors.slice(0, 10)\n    },\n    Error: {}\n  });",
+                        "language": "javascript",
+                        "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    }}"
+                      }
+                    },
+                    "export": {
+                      "as": "{ ...$context, outputs: { ...$context?.outputs, \"Analyze_Job_Signals\": $output } }"
+                    },
+                    "metadata": {
+                      "activityType": "JsInvoke",
+                      "displayName": "Derive signatures, host variance, rerun sensitivity and false green",
+                      "fullName": "JsInvoke"
+                    }
+                  }
+                }
+              ],
+              "catch": {
+                "as": "workflowError",
+                "do": [
+                  {
+                    "Build_Job_Signal_Fatal_Error": {
+                      "run": {
+                        "script": {
+                          "code": "const defangText = function (text) {\n  return text\n    .replace(/http(s?):(?=[\\/\\\\])/gi, function (m, s) { return \"hxxp\" + s.toLowerCase() + \":\"; })\n    .replace(/\\]\\(/g, \"] (\")\n    .replace(/\\]:/g, \"] :\")\n    .replace(/<(?=(?:img|a|iframe|svg|video|audio|source|link|object|embed|image|input|picture|track|frame|frameset|base|meta|style|body|form|math)(?:[\\s\\/>]|$))/gi, \"< \")\n    .replace(/<(?=[a-z][a-z0-9+.-]{1,31}:)/gi, \"< \");\n};\nconst defang = function (value) {\n  if (typeof value === \"string\") return defangText(value);\n  if (Array.isArray(value)) return value.map(defang);\n  if (value === null || typeof value !== \"object\") return value;\n  let out = {};\n  // Keys seen so far, prefixed so that no key can match an inherited name.\n  const seen = {};\n  const keys = Object.keys(value);\n  for (let i = 0; i < keys.length; i++) {\n    const key = defangText(keys[i]);\n    if ((\"k:\" + key) in seen) continue;\n    seen[\"k:\" + key] = true;\n    const v = defang(value[keys[i]]);\n    // A computed key in a literal defines an own property, so \"__proto__\" stays data.\n    if (key === \"__proto__\") out = { ...out, [\"__proto__\"]: v };\n    else out[key] = v;\n  }\n  return out;\n};\n// Studio Web types each step's output from the step that wrote it; reading it\n// through this keeps those inferred types from flagging the property reads below.\nconst untyped = function (value) { return value; };\nconst error = untyped($workflowError) ?? {};\n  const text = value => value === undefined || value === null ? \"\" : String(value);\n  const task = text(error?.originatingTaskName).toLowerCase().replace(/[^a-z0-9]+/g, \"\");\n  const structuredTasks = new Set([\"initializejobsignal\"]);\n\n  let code = \"WORKFLOW_EXECUTION_FAILED\";\n  let message = \"The job signal collection could not complete.\";\n  if (structuredTasks.has(task)) {\n    const match = [error?.title, error?.detail, error?.message].map(text).join(\" \").match(/INPUT_ERROR:([^:\\s]+):INPUT_END/);\n    if (match) {\n      try {\n        const payload = JSON.parse(decodeURIComponent(match[1]));\n        const first = Array.isArray(payload.issues) ? payload.issues[0] : null;\n        if (first && /^[A-Z][A-Z0-9_]{0,99}$/.test(String(first.code ?? \"\"))) {\n          code = String(first.code);\n          message = String(first.message ?? message).slice(0, 300);\n        }\n      } catch { /* fall through to the generic error */ }\n    }\n  }\n\n  return defang({\n    Succeeded: false,\n    Window: {},\n    Totals: {},\n    Signatures: [],\n    HostVariance: [],\n    RerunSensitivity: {},\n    FalseGreen: [],\n    Coverage: { complete: false, partialReasons: [\"fatal_error\"], pagesFetched: 0, jobsScanned: 0 },\n    Error: { code, message }\n  });",
+                          "language": "javascript",
+                          "arguments": "${{\n                        \"$context\": $context,\n                        \"$workflow\": $workflow,\n                        \"$input\": $input,\n                    \"$workflowError\": $workflowError,\n}}"
+                        }
+                      },
+                      "export": {
+                        "as": "{ ...$context, outputs: { ...$context?.outputs, \"Build_Job_Signal_Fatal_Error\": $output } }"
+                      },
+                      "metadata": {
+                        "activityType": "JsInvoke",
+                        "displayName": "Build sanitized structured error",
+                        "fullName": "JsInvoke"
+                      }
+                    }
+                  }
+                ]
+              },
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Job_Signal_Try_Catch\": $output } }"
+              },
+              "metadata": {
+                "activityType": "TryCatch",
+                "displayName": "Collect and analyse job signals safely",
+                "fullName": "TryCatch"
+              }
+            }
+          },
+          {
+            "Response_1": {
+              "response": "${(() => { const result = $context.outputs?.[\"Analyze_Job_Signals\"] ?? $context.outputs?.Build_Job_Signal_Fatal_Error; return result ?? { Succeeded: false, Window: {}, Totals: {}, Signatures: [], HostVariance: [], RerunSensitivity: {}, FalseGreen: [], Coverage: { complete: false, partialReasons: ['no_response'] }, Error: { code: 'WORKFLOW_EXECUTION_FAILED', message: 'The job signal collection did not produce a response.' } }; })()}",
+              "markJobAsFailed": false,
+              "then": "end",
+              "export": {
+                "as": "{ ...$context, outputs: { ...$context?.outputs, \"Response_1\": $output } }"
+              },
+              "metadata": {
+                "activityType": "Response",
+                "displayName": "Response",
+                "fullName": "Response"
+              }
+            }
+          }
+        ],
+        "metadata": {
+          "activityType": "Sequence",
+          "displayName": "Sequence",
+          "fullName": "Sequence"
+        }
+      }
+    }
+  ],
+  "evaluate": {
+    "mode": "strict",
+    "language": "javascript"
+  }
+}

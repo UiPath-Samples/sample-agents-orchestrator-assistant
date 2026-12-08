@@ -1,0 +1,1256 @@
+{
+  "_meta": {
+    "topDefault": 50,
+    "unsupportedOptions": [
+      "$apply",
+      "$search",
+      "$format",
+      "$compute",
+      "$expand",
+      "$count"
+    ]
+  },
+  "tools": [
+    {
+      "name": "Get_Folders",
+      "description": "Lists Orchestrator folders: the map of the tenant. Returns the numeric folder Id that every other tool takes as FolderId, plus Key, DisplayName, FullyQualifiedName and ParentId. Tenant-wide, so no FolderId is needed. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Folders",
+      "folder": "tenant",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "DisplayName",
+        "FullyQualifiedName",
+        "ParentId",
+        "ParentKey",
+        "FolderType",
+        "ProvisionType",
+        "PermissionModel",
+        "FeedType",
+        "Description"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "DisplayName",
+        "FullyQualifiedName",
+        "ParentId",
+        "FolderType"
+      ],
+      "sortable": [
+        "Id",
+        "DisplayName",
+        "FullyQualifiedName"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Key",
+        "DisplayName",
+        "FullyQualifiedName",
+        "ParentId",
+        "FolderType"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "FolderType": [
+          "Standard",
+          "Personal",
+          "Virtual",
+          "Solution",
+          "DebugSolution"
+        ],
+        "ProvisionType": [
+          "Manual",
+          "Automatic"
+        ],
+        "PermissionModel": [
+          "InheritFromTenant",
+          "FineGrained"
+        ],
+        "FeedType": [
+          "Undefined",
+          "Processes",
+          "Libraries",
+          "PersonalWorkspace",
+          "FolderHierarchy"
+        ]
+      },
+      "hints": {
+        "Name": "DisplayName",
+        "Path": "FullyQualifiedName",
+        "Type": "FolderType",
+        "IsPersonal": "FolderType"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Processes",
+      "description": "Lists the processes (releases) deployed to a folder: name, package (ProcessKey), version, type and last change. FolderId is required. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Releases",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "Name",
+        "ProcessKey",
+        "ProcessVersion",
+        "CurrentVersion",
+        "ProcessType",
+        "IsLatestVersion",
+        "IsProcessDeleted",
+        "JobPriority",
+        "TargetFramework",
+        "RobotSize",
+        "RuntimeProfile",
+        "CreationTime",
+        "LastModificationTime",
+        "OrganizationUnitId",
+        "OrganizationUnitFullyQualifiedName",
+        "Description"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "Name",
+        "ProcessKey",
+        "ProcessType",
+        "TargetFramework",
+        "CreationTime",
+        "LastModificationTime"
+      ],
+      "sortable": [
+        "Id",
+        "Name",
+        "ProcessKey",
+        "CreationTime",
+        "LastModificationTime"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Key",
+        "Name",
+        "ProcessKey",
+        "ProcessVersion",
+        "ProcessType",
+        "IsLatestVersion",
+        "LastModificationTime"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "ProcessType": [
+          "Undefined",
+          "Process",
+          "ProcessOrchestration",
+          "WebApp",
+          "Agent",
+          "TestAutomationProcess",
+          "Api",
+          "MCPServer",
+          "BusinessRules",
+          "CaseManagement",
+          "Flow",
+          "Function"
+        ],
+        "JobPriority": [
+          "Low",
+          "Normal",
+          "High"
+        ],
+        "TargetFramework": [
+          "Legacy",
+          "Windows",
+          "Portable"
+        ],
+        "RobotSize": [
+          "Small",
+          "Standard",
+          "Medium",
+          "Large"
+        ],
+        "RuntimeProfile": [
+          "Standard",
+          "Lite"
+        ]
+      },
+      "hints": {
+        "PackageName": "ProcessKey",
+        "PackageVersion": "ProcessVersion",
+        "Version": "ProcessVersion",
+        "Status": "IsProcessDeleted"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Packages",
+      "description": "Lists the packages (versions) on the package feed visible to a folder: title, version, type, target framework and publish time. FolderId is optional: the package feed is the same with or without it. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Processes",
+      "folder": "optional",
+      "keyType": "string",
+      "fields": [
+        "Key",
+        "Id",
+        "Title",
+        "Version",
+        "IsLatestVersion",
+        "IsActive",
+        "PackageType",
+        "ProjectType",
+        "TargetFramework",
+        "Published",
+        "Authors",
+        "Description"
+      ],
+      "filterable": [
+        "Id",
+        "Title",
+        "Version",
+        "IsLatestVersion",
+        "PackageType",
+        "Published"
+      ],
+      "sortable": [
+        "Version",
+        "Published"
+      ],
+      "defaultSelect": [
+        "Key",
+        "Title",
+        "Version",
+        "IsLatestVersion",
+        "PackageType",
+        "TargetFramework",
+        "Published"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "TargetFramework": [
+          "Legacy",
+          "Windows",
+          "Portable"
+        ],
+        "PackageType": [
+          "Undefined",
+          "Process",
+          "ProcessLibrary",
+          "ProcessOrchestration",
+          "WebApp",
+          "Agent",
+          "TestAutomationProcess",
+          "Api",
+          "MCPServer",
+          "BusinessRules",
+          "CaseManagement",
+          "Flow",
+          "Function"
+        ],
+        "ProjectType": [
+          "Undefined",
+          "Process",
+          "ProcessLibrary",
+          "BusinessProcess",
+          "BusinessProcessLibrary",
+          "TestAutomationProcess",
+          "ProcessOrchestration",
+          "BusinessProcessOrchestration",
+          "WebApp",
+          "BusinessWebApp",
+          "Agent",
+          "BusinessAgent",
+          "Api",
+          "MCPServer",
+          "BusinessRules",
+          "CaseManagement",
+          "Flow",
+          "Function"
+        ]
+      },
+      "hints": {},
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Jobs",
+      "description": "Lists jobs, or reads one by Id. FolderId is optional: without it the list covers every folder the connection can see. The free-text fields Info (error or exit message), InputArguments and OutputArguments are returned only when named in Select; JSON inside the arguments is parsed and secret-named keys are removed. Orchestrator rate limits this endpoint. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Jobs",
+      "folder": "optional",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "State",
+        "SubState",
+        "ReleaseName",
+        "SourceType",
+        "Type",
+        "RuntimeType",
+        "ProcessType",
+        "JobPriority",
+        "HostMachineName",
+        "CreationTime",
+        "StartTime",
+        "EndTime",
+        "ErrorCode",
+        "Reference",
+        "OrganizationUnitId",
+        "OrganizationUnitFullyQualifiedName",
+        "StartingScheduleId",
+        "StartingTriggerId",
+        "ParentJobKey",
+        "ReleaseVersionId",
+        "EntryPointPath",
+        "Info",
+        "InputArguments",
+        "OutputArguments"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "State",
+        "SubState",
+        "ReleaseName",
+        "SourceType",
+        "Type",
+        "RuntimeType",
+        "ProcessType",
+        "JobPriority",
+        "HostMachineName",
+        "CreationTime",
+        "StartTime",
+        "EndTime",
+        "ErrorCode",
+        "Reference",
+        "OrganizationUnitId",
+        "StartingScheduleId",
+        "StartingTriggerId",
+        "ParentJobKey"
+      ],
+      "sortable": [
+        "Id",
+        "State",
+        "ReleaseName",
+        "CreationTime",
+        "StartTime",
+        "EndTime"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Key",
+        "State",
+        "ReleaseName",
+        "SourceType",
+        "HostMachineName",
+        "CreationTime",
+        "StartTime",
+        "EndTime",
+        "OrganizationUnitFullyQualifiedName"
+      ],
+      "optIn": [
+        "Info",
+        "InputArguments",
+        "OutputArguments"
+      ],
+      "jsonStringFields": [
+        "InputArguments",
+        "OutputArguments"
+      ],
+      "enums": {
+        "State": [
+          "Pending",
+          "Running",
+          "Stopping",
+          "Terminating",
+          "Faulted",
+          "Successful",
+          "Stopped",
+          "Suspended",
+          "Resumed"
+        ],
+        "JobPriority": [
+          "Low",
+          "Normal",
+          "High"
+        ],
+        "SourceType": [
+          "Manual",
+          "Schedule",
+          "Agent",
+          "Queue",
+          "StudioWeb",
+          "IntegrationTrigger",
+          "StudioDesktop",
+          "AutomationOpsPipelines",
+          "Apps",
+          "SAP",
+          "HttpTrigger",
+          "HttpTriggerCallback",
+          "RobotAPI",
+          "CommandLine",
+          "RobotNetAPI",
+          "Autopilot",
+          "TestManager",
+          "AgentService",
+          "ProcessOrchestration",
+          "PluginEcosystem",
+          "PerformanceTesting",
+          "AgentHub",
+          "ApiWorkflow",
+          "CaseManagement",
+          "CustomerExperience",
+          "ConversationalService"
+        ],
+        "Type": [
+          "Unattended",
+          "Attended",
+          "ServerlessGeneric"
+        ],
+        "RuntimeType": [
+          "NonProduction",
+          "Attended",
+          "Unattended",
+          "Development",
+          "Studio",
+          "RpaDeveloper",
+          "StudioX",
+          "CitizenDeveloper",
+          "Headless",
+          "StudioPro",
+          "RpaDeveloperPro",
+          "TestAutomation",
+          "AutomationCloud",
+          "Serverless",
+          "AutomationKit",
+          "ServerlessTestAutomation",
+          "AutomationCloudTestAutomation",
+          "AttendedStudioWeb",
+          "Hosting",
+          "AssistantWeb",
+          "ProcessOrchestration",
+          "AgentService",
+          "AppTest",
+          "PerformanceTest",
+          "BusinessRule",
+          "CaseManagement",
+          "Flow",
+          "Local"
+        ],
+        "ProcessType": [
+          "Undefined",
+          "Process",
+          "ProcessOrchestration",
+          "WebApp",
+          "Agent",
+          "TestAutomationProcess",
+          "Api",
+          "MCPServer",
+          "BusinessRules",
+          "CaseManagement",
+          "Flow",
+          "Function"
+        ]
+      },
+      "hints": {
+        "Status": "State",
+        "MachineName": "HostMachineName",
+        "FolderName": "OrganizationUnitFullyQualifiedName",
+        "ExceptionDetails": "Info",
+        "ExceptionType": "ErrorCode",
+        "ExceptionMessage": "Info",
+        "FaultReason": "Info",
+        "FaultDetails": "Info",
+        "ReleaseVersion": "ReleaseVersionId",
+        "ProcessVersion": "ReleaseVersionId",
+        "FolderKey": "OrganizationUnitId",
+        "RobotName": "HostMachineName"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Job_Logs",
+      "description": "Reads the execution log lines of one job. FolderId and JobKey (the job's GUID Key from Get_Jobs) are both required. The log text, Message, is returned only when named in Select. Do not filter or sort on Level: Orchestrator ignores it on this endpoint, so filter the returned rows instead. Page size defaults to 50, maximum 1000; use Skip for more.",
+      "endpoint": "/odata/RobotLogs",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "JobKey",
+        "Level",
+        "TimeStamp",
+        "ProcessName",
+        "RobotName",
+        "HostMachineName",
+        "MachineId",
+        "MachineKey",
+        "RuntimeType",
+        "WindowsIdentity",
+        "Message"
+      ],
+      "filterable": [
+        "JobKey",
+        "TimeStamp",
+        "ProcessName",
+        "RobotName",
+        "HostMachineName"
+      ],
+      "sortable": [
+        "TimeStamp"
+      ],
+      "defaultSelect": [
+        "Id",
+        "TimeStamp",
+        "Level",
+        "ProcessName",
+        "RobotName",
+        "HostMachineName",
+        "JobKey"
+      ],
+      "optIn": [
+        "Message"
+      ],
+      "jsonStringFields": [],
+      "enums": {
+        "Level": [
+          "Trace",
+          "Debug",
+          "Info",
+          "Warn",
+          "Error",
+          "Fatal"
+        ],
+        "RuntimeType": [
+          "NonProduction",
+          "Attended",
+          "Unattended",
+          "Development",
+          "Studio",
+          "RpaDeveloper",
+          "StudioX",
+          "CitizenDeveloper",
+          "Headless",
+          "StudioPro",
+          "RpaDeveloperPro",
+          "TestAutomation",
+          "AutomationCloud",
+          "Serverless",
+          "AutomationKit",
+          "ServerlessTestAutomation",
+          "AutomationCloudTestAutomation",
+          "AttendedStudioWeb",
+          "Hosting",
+          "AssistantWeb",
+          "ProcessOrchestration",
+          "AgentService",
+          "AppTest",
+          "PerformanceTest",
+          "BusinessRule",
+          "CaseManagement",
+          "Flow",
+          "Local"
+        ]
+      },
+      "hints": {
+        "Level": "Not filterable here; filter the returned rows"
+      },
+      "topMax": 1000,
+      "requiredInputs": [
+        {
+          "name": "JobKey",
+          "type": "guid",
+          "filter": "JobKey eq {value}"
+        }
+      ]
+    },
+    {
+      "name": "Get_Triggers",
+      "description": "Lists the time and queue triggers (process schedules) in a folder: enabled state, cron expression, next run, and the queue name on queue triggers (QueueDefinitionName is set only on queue triggers). FolderId is required. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/ProcessSchedules",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "Name",
+        "Enabled",
+        "ReleaseId",
+        "ReleaseKey",
+        "ReleaseName",
+        "PackageName",
+        "StartProcessCron",
+        "StartProcessCronSummary",
+        "StartProcessNextOccurrence",
+        "StartStrategy",
+        "TimeZoneId",
+        "TimeZoneIana",
+        "QueueDefinitionId",
+        "QueueDefinitionName",
+        "ItemsActivationThreshold",
+        "MaxJobsForActivation",
+        "JobPriority",
+        "RuntimeType",
+        "StopProcessDate",
+        "UseCalendar",
+        "CalendarName",
+        "ConsecutiveJobFailuresThreshold",
+        "JobFailuresGracePeriodInHours",
+        "Description"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "Name",
+        "Enabled",
+        "ReleaseId",
+        "ReleaseName",
+        "PackageName",
+        "StartProcessCron",
+        "StartProcessNextOccurrence",
+        "QueueDefinitionId",
+        "QueueDefinitionName",
+        "JobPriority",
+        "RuntimeType"
+      ],
+      "sortable": [
+        "Id",
+        "Name",
+        "Enabled",
+        "ReleaseName",
+        "StartProcessNextOccurrence"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Name",
+        "Enabled",
+        "ReleaseName",
+        "StartProcessCron",
+        "StartProcessNextOccurrence",
+        "QueueDefinitionName",
+        "TimeZoneIana"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "JobPriority": [
+          "Low",
+          "Normal",
+          "High"
+        ],
+        "RuntimeType": [
+          "NonProduction",
+          "Attended",
+          "Unattended",
+          "Development",
+          "Studio",
+          "RpaDeveloper",
+          "StudioX",
+          "CitizenDeveloper",
+          "Headless",
+          "StudioPro",
+          "RpaDeveloperPro",
+          "TestAutomation",
+          "AutomationCloud",
+          "Serverless",
+          "AutomationKit",
+          "ServerlessTestAutomation",
+          "AutomationCloudTestAutomation",
+          "AttendedStudioWeb",
+          "Hosting",
+          "AssistantWeb",
+          "ProcessOrchestration",
+          "AgentService",
+          "AppTest",
+          "PerformanceTest",
+          "BusinessRule",
+          "CaseManagement",
+          "Flow",
+          "Local"
+        ]
+      },
+      "hints": {
+        "Status": "Enabled",
+        "NextRun": "StartProcessNextOccurrence",
+        "Cron": "StartProcessCron",
+        "ProcessName": "ReleaseName"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Queues",
+      "description": "Lists the queue definitions in a folder: name, retry settings and SLA. Queue definitions have no status or item counts; use Get_Queue_Items for items. FolderId is required. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/QueueDefinitions",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "Name",
+        "Description",
+        "CreationTime",
+        "MaxNumberOfRetries",
+        "AcceptAutomaticallyRetry",
+        "EnforceUniqueReference",
+        "RetryAbandonedItems",
+        "SlaInMinutes",
+        "RiskSlaInMinutes",
+        "ReleaseId",
+        "ProcessScheduleId",
+        "FoldersCount",
+        "Encrypted",
+        "OrganizationUnitId",
+        "OrganizationUnitFullyQualifiedName"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "Name",
+        "CreationTime",
+        "MaxNumberOfRetries",
+        "EnforceUniqueReference",
+        "ReleaseId",
+        "ProcessScheduleId"
+      ],
+      "sortable": [
+        "Id",
+        "Name",
+        "CreationTime"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Name",
+        "Description",
+        "MaxNumberOfRetries",
+        "SlaInMinutes",
+        "CreationTime"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {},
+      "hints": {
+        "SLA": "SlaInMinutes",
+        "MaxRetryNumber": "MaxNumberOfRetries",
+        "ItemsPerPage": "(not a field)",
+        "Status": "(no status field on queue definitions)"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Queue_Items",
+      "description": "Lists the items of the queues in a folder, or reads one by Id. FolderId is required. Filter on QueueDefinitionId (from Get_Queues), not on the queue name. Orchestrator does not filter queue items on dates, and does not sort them on CreationTime: for the newest items use OrderBy Id desc, and read the dates from the rows. SpecificContent, Output and ProcessingException hold business data and are returned only when named in Select. Orchestrator rate limits this endpoint. Page size defaults to 50, maximum 100.",
+      "endpoint": "/odata/QueueItems",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "Status",
+        "Reference",
+        "QueueDefinitionId",
+        "Priority",
+        "RetryNumber",
+        "CreationTime",
+        "DeferDate",
+        "DueDate",
+        "StartProcessing",
+        "EndProcessing",
+        "SecondsInPreviousAttempts",
+        "ProcessingExceptionType",
+        "ReviewStatus",
+        "RobotId",
+        "ExecutorJobKey",
+        "CreatorJobKey",
+        "OrganizationUnitId",
+        "OrganizationUnitFullyQualifiedName",
+        "SpecificContent",
+        "Output",
+        "ProcessingException"
+      ],
+      "filterable": [
+        "Id",
+        "Status",
+        "Reference",
+        "QueueDefinitionId",
+        "Priority",
+        "ProcessingExceptionType",
+        "ReviewStatus",
+        "RobotId"
+      ],
+      "sortable": [
+        "Id",
+        "Status",
+        "Priority",
+        "StartProcessing",
+        "EndProcessing"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Status",
+        "Reference",
+        "QueueDefinitionId",
+        "Priority",
+        "RetryNumber",
+        "CreationTime",
+        "StartProcessing",
+        "EndProcessing"
+      ],
+      "optIn": [
+        "SpecificContent",
+        "Output",
+        "ProcessingException"
+      ],
+      "jsonStringFields": [],
+      "enums": {
+        "Status": [
+          "New",
+          "InProgress",
+          "Failed",
+          "Successful",
+          "Abandoned",
+          "Retried",
+          "Deleted"
+        ],
+        "ReviewStatus": [
+          "None",
+          "InReview",
+          "Verified",
+          "Retried"
+        ],
+        "ProcessingExceptionType": [
+          "ApplicationException",
+          "BusinessException"
+        ],
+        "Priority": [
+          "High",
+          "Normal",
+          "Low"
+        ]
+      },
+      "hints": {
+        "State": "Status",
+        "ExceptionReason": "ProcessingException/Reason",
+        "ExceptionDetails": "ProcessingException/Details"
+      },
+      "topMax": 100
+    },
+    {
+      "name": "Get_Assets",
+      "description": "Lists the assets in a folder: name, value type and scope. FolderId is required. The values of Text, Integer, Boolean and Json assets are returned only when named in Select (StringValue, IntValue, BoolValue, JsonValue, Value). Credential and secret assets never return their secret parts.",
+      "endpoint": "/odata/Assets",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "Name",
+        "Description",
+        "ValueType",
+        "ValueScope",
+        "HasDefaultValue",
+        "CanBeDeleted",
+        "FoldersCount",
+        "CreationTime",
+        "LastModificationTime",
+        "ExternalName",
+        "StringValue",
+        "IntValue",
+        "BoolValue",
+        "JsonValue",
+        "Value"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "Name",
+        "ValueType",
+        "ValueScope",
+        "HasDefaultValue",
+        "CreationTime",
+        "LastModificationTime"
+      ],
+      "sortable": [
+        "Id",
+        "Name",
+        "ValueType",
+        "LastModificationTime"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Name",
+        "ValueType",
+        "ValueScope",
+        "Description",
+        "LastModificationTime"
+      ],
+      "optIn": [
+        "StringValue",
+        "IntValue",
+        "BoolValue",
+        "JsonValue",
+        "Value"
+      ],
+      "jsonStringFields": [],
+      "enums": {
+        "ValueScope": [
+          "Global",
+          "PerRobot"
+        ],
+        "ValueType": [
+          "DBConnectionString",
+          "HttpConnectionString",
+          "Text",
+          "Bool",
+          "Integer",
+          "Credential",
+          "WindowsCredential",
+          "KeyValueList",
+          "Secret",
+          "Json"
+        ]
+      },
+      "hints": {},
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Machines",
+      "description": "Lists machines and machine templates: type, scope, target framework and runtime slots. FolderId is optional: the list is tenant-wide with or without it. Machines carry no online status; use Get_Sessions for that. Licence and connection secrets are never returned. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Machines",
+      "folder": "optional",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Key",
+        "Name",
+        "Description",
+        "Type",
+        "Scope",
+        "TargetFramework",
+        "AutomationType",
+        "UnattendedSlots",
+        "NonProductionSlots",
+        "TestAutomationSlots",
+        "HeadlessSlots",
+        "HostingSlots",
+        "AutomationCloudSlots",
+        "AgentSlots",
+        "FunctionSlots",
+        "ServerlessLicensingModel",
+        "ExecutionOptions",
+        "EndpointDetectionStatus"
+      ],
+      "filterable": [
+        "Id",
+        "Key",
+        "Name",
+        "Type",
+        "Scope",
+        "TargetFramework",
+        "AutomationType",
+        "UnattendedSlots",
+        "NonProductionSlots"
+      ],
+      "sortable": [
+        "Id",
+        "Name",
+        "Type"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Name",
+        "Type",
+        "Scope",
+        "TargetFramework",
+        "UnattendedSlots",
+        "NonProductionSlots"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "Type": [
+          "Standard",
+          "Template"
+        ],
+        "Scope": [
+          "Default",
+          "Shared",
+          "PersonalWorkspace",
+          "Cloud",
+          "Serverless",
+          "AutomationCloudRobot",
+          "ElasticRobot",
+          "ProcessOrchestration",
+          "AgentService"
+        ],
+        "ExecutionOptions": [
+          "None",
+          "AgentsOnUnattended"
+        ],
+        "EndpointDetectionStatus": [
+          "NotAvailable",
+          "Mixed",
+          "Enabled"
+        ],
+        "AutomationType": [
+          "Any",
+          "Foreground",
+          "Background"
+        ],
+        "TargetFramework": [
+          "Any",
+          "Windows",
+          "Portable"
+        ],
+        "ServerlessLicensingModel": [
+          "RobotUnits",
+          "LicenseSlots",
+          "Hybrid"
+        ]
+      },
+      "hints": {
+        "Status": "(no status field; use /odata/Sessions State)",
+        "LicenseType": "(not a field)",
+        "IsUnresponsive": "(Sessions field, not Machines)",
+        "RobotSlots": "UnattendedSlots"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Robots",
+      "description": "Lists robots: name, type, enabled flag and machine. FolderId is required. Credentials and licence keys are never returned. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Robots",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Name",
+        "Username",
+        "Type",
+        "Enabled",
+        "MachineId",
+        "MachineName",
+        "HostingType",
+        "ProvisionType",
+        "ExternalName",
+        "UserId",
+        "IsExternalLicensed",
+        "LimitConcurrentExecution",
+        "Description",
+        "CreationTime",
+        "LastModificationTime"
+      ],
+      "filterable": [
+        "Id",
+        "Name",
+        "Username",
+        "Type",
+        "Enabled",
+        "MachineId",
+        "MachineName",
+        "HostingType",
+        "ProvisionType",
+        "CreationTime"
+      ],
+      "sortable": [
+        "Id",
+        "Name",
+        "Type",
+        "CreationTime"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Name",
+        "Username",
+        "Type",
+        "Enabled",
+        "MachineName",
+        "HostingType"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "Type": [
+          "NonProduction",
+          "Attended",
+          "Unattended",
+          "Development",
+          "Studio",
+          "RpaDeveloper",
+          "StudioX",
+          "CitizenDeveloper",
+          "Headless",
+          "StudioPro",
+          "RpaDeveloperPro",
+          "TestAutomation",
+          "AutomationCloud",
+          "Serverless",
+          "AutomationKit",
+          "ServerlessTestAutomation",
+          "AutomationCloudTestAutomation",
+          "AttendedStudioWeb",
+          "Hosting",
+          "AssistantWeb",
+          "ProcessOrchestration",
+          "AgentService",
+          "AppTest",
+          "PerformanceTest",
+          "BusinessRule",
+          "CaseManagement",
+          "Flow",
+          "Local"
+        ],
+        "HostingType": [
+          "Standard",
+          "Floating"
+        ],
+        "ProvisionType": [
+          "Manual",
+          "Automatic"
+        ]
+      },
+      "hints": {},
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Sessions",
+      "description": "Lists robot sessions: machine name, state (Available, Busy, Disconnected, Unknown), responsiveness, platform, version and last report time. FolderId is required. Reads the Sessions list only. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Sessions",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "MachineId",
+        "MachineName",
+        "HostMachineName",
+        "FolderName",
+        "OrganizationUnitId",
+        "State",
+        "IsUnresponsive",
+        "Platform",
+        "RobotSessionType",
+        "Source",
+        "Version",
+        "ReportingTime",
+        "LicenseErrorCode"
+      ],
+      "filterable": [
+        "MachineId",
+        "MachineName",
+        "HostMachineName",
+        "State",
+        "IsUnresponsive",
+        "Platform",
+        "RobotSessionType",
+        "Source",
+        "Version",
+        "ReportingTime"
+      ],
+      "sortable": [
+        "MachineName",
+        "State",
+        "ReportingTime"
+      ],
+      "defaultSelect": [
+        "Id",
+        "MachineName",
+        "State",
+        "IsUnresponsive",
+        "Platform",
+        "Version",
+        "ReportingTime"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "State": [
+          "Available",
+          "Busy",
+          "Disconnected",
+          "Unknown"
+        ],
+        "LicenseErrorCode": [
+          "NoLicense",
+          "LicenseExpired",
+          "LicenseUnregistered",
+          "NoAvailableLicenses",
+          "NotEnoughAvailableSlots",
+          "NotEnoughRuntimeLicenses",
+          "LicenseIsAlreadyInUse",
+          "InvalidRequest",
+          "SlotsExceedLicenseLimit",
+          "RuntimeDisabled",
+          "ExternalNotSupported",
+          "UsageExceedsLicenseLimit",
+          "LicenseNotCompatible"
+        ],
+        "RobotSessionType": [
+          "LongLived",
+          "Ephemeral"
+        ],
+        "Source": [
+          "Assistant",
+          "StudioWeb",
+          "StudioDesktop"
+        ],
+        "Platform": [
+          "Unknown",
+          "Windows",
+          "Linux",
+          "OSX"
+        ]
+      },
+      "hints": {
+        "Status": "State"
+      },
+      "topMax": 1000
+    },
+    {
+      "name": "Get_Storage_Buckets",
+      "description": "Lists storage buckets in a folder: name, identifier, provider and options. FolderId is required. Details only: it does not list or read files, and storage credentials are never returned. Page size defaults to 50, maximum 1000.",
+      "endpoint": "/odata/Buckets",
+      "folder": "required",
+      "keyType": "int",
+      "fields": [
+        "Id",
+        "Identifier",
+        "Name",
+        "Description",
+        "StorageProvider",
+        "StorageContainer",
+        "Options",
+        "FoldersCount",
+        "ExternalName"
+      ],
+      "filterable": [
+        "Id",
+        "Identifier",
+        "Name",
+        "StorageProvider",
+        "Options"
+      ],
+      "sortable": [
+        "Id",
+        "Name"
+      ],
+      "defaultSelect": [
+        "Id",
+        "Identifier",
+        "Name",
+        "Description",
+        "StorageProvider",
+        "Options"
+      ],
+      "optIn": [],
+      "jsonStringFields": [],
+      "enums": {
+        "Options": [
+          "None",
+          "ReadOnly",
+          "AuditReadAccess",
+          "AccessDataThroughOrchestrator"
+        ]
+      },
+      "hints": {},
+      "topMax": 1000
+    }
+  ]
+}

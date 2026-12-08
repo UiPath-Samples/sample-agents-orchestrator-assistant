@@ -1,0 +1,143 @@
+{
+  "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+  "$id": "entry-points.json",
+  "entryPoints": [
+    {
+      "filePath": "content/Workflow.json",
+      "uniqueId": "2a330cb2-33e4-57ac-80a9-b7174131dda4",
+      "input": {
+        "type": "object",
+        "title": "Inputs",
+        "properties": {
+          "LookbackDays": {
+            "type": "integer",
+            "title": "Lookback days",
+            "description": "Size of the job window ending at To, in days. Defaults to 7, maximum 365. Pages are read oldest first; if the scan stops early, Coverage.coveredTo says how far it got.",
+            "default": 7
+          },
+          "To": {
+            "type": "string",
+            "title": "Window end",
+            "description": "Optional ISO-8601 UTC end of the window, for example 2026-08-25T00:00:00Z. Defaults to now."
+          },
+          "PageSize": {
+            "type": "integer",
+            "title": "Page size",
+            "description": "Jobs requested per page. Defaults to 200.",
+            "default": 200
+          },
+          "MaxPages": {
+            "type": "integer",
+            "title": "Maximum pages",
+            "description": "Page ceiling. Defaults to 100 (20,000 jobs at the default page size).",
+            "default": 100
+          },
+          "MaxJobs": {
+            "type": "integer",
+            "title": "Maximum jobs",
+            "description": "Job ceiling. Defaults to 20000.",
+            "default": 20000
+          },
+          "MaxRuntimeSeconds": {
+            "type": "integer",
+            "title": "Maximum runtime",
+            "description": "Runtime ceiling in seconds, 10 to 480. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher.",
+            "default": 300
+          },
+          "MinHostSample": {
+            "type": "integer",
+            "title": "Minimum host sample",
+            "description": "Jobs a host/process pair needs before its failure rate is compared. Defaults to 5.",
+            "default": 5
+          },
+          "HostExcessThreshold": {
+            "type": "number",
+            "title": "Host excess threshold",
+            "description": "How far a host's failure rate must exceed the process baseline to be flagged. Defaults to 0.15.",
+            "default": 0.15
+          },
+          "RerunWindow": {
+            "type": "integer",
+            "title": "Rerun window",
+            "description": "Subsequent runs of the same release and version searched for a later success. Defaults to 3.",
+            "default": 3
+          },
+          "MaxSignatures": {
+            "type": "integer",
+            "title": "Maximum signatures",
+            "description": "Fault signatures returned. Defaults to 25.",
+            "default": 25
+          },
+          "MaxRows": {
+            "type": "integer",
+            "title": "Maximum rows",
+            "description": "Rows returned per ranked table. Defaults to 25.",
+            "default": 25
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "title": "Outputs",
+        "properties": {
+          "Succeeded": {
+            "type": "boolean",
+            "description": "True when every requested page was collected without error."
+          },
+          "Window": {
+            "type": "object",
+            "description": "The job window requested. If the scan stopped early, Coverage.coveredTo is the newest job time actually read.",
+            "additionalProperties": true
+          },
+          "Totals": {
+            "type": "object",
+            "description": "Jobs scanned, state breakdown, and distinct signature and host counts.",
+            "additionalProperties": true
+          },
+          "Signatures": {
+            "type": "array",
+            "description": "Fault signatures ranked by frequency, each with breadth, HTTP status and URL-host facets, and one sanitized example (markup removed, URLs masked).",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "HostVariance": {
+            "type": "array",
+            "description": "Host and process pairs whose failure rate exceeds the process baseline beyond the threshold.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "RerunSensitivity": {
+            "type": "object",
+            "description": "Share of faulted runs followed by a success of the same release and version. Retry sensitivity, not root cause.",
+            "additionalProperties": true
+          },
+          "FalseGreen": {
+            "type": "array",
+            "description": "Successful parent jobs standing over at least one faulted child.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "Coverage": {
+            "type": "object",
+            "description": "Completeness, ceilings, page errors, rate-limit retries, coveredFrom and coveredTo (the part of the window actually scanned), unresolved parents, and excluded host samples.",
+            "additionalProperties": true
+          },
+          "Error": {
+            "type": "object",
+            "description": "Structured error when the collection could not run.",
+            "additionalProperties": true
+          }
+        }
+      },
+      "type": "Api"
+    }
+  ]
+}

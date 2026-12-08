@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Service Health Report Agent",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "01a4520b-c7fb-4677-a807-566910d1e69f",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Service Health Report Agent"
+    },
+    "locks": [],
+    "key": "18d714e1-75a7-495c-87f7-761f344a374b",
+    "files": []
+  }
+}

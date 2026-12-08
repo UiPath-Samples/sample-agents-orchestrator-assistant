@@ -1,0 +1,5 @@
+{
+  "Name": "Get_Machines",
+  "ProjectType": "Api",
+  "MainFile": "Workflow.json"
+}

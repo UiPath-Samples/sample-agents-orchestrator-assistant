@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Access_Links",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "b46c4628-f14c-4d07-a7ff-d57468446b69",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Access_Links"
+    },
+    "locks": [],
+    "key": "173bd89f-1a16-498d-a59b-1ae8bce4711c",
+    "files": []
+  }
+}

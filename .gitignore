@@ -6,13 +6,15 @@
 appsettings.*.local.json
 
 # UiPath Studio / CLI
+# The solution file, OrchestratorAssistant.uipx, is source: do not ignore *.uipx.
+.agent-builder/
+userProfile/
 .local/
 .settings/
 .objects/
 .tmh/
 .screenshots/
 *.nupkg
-*.uipx
 .uipath/
 __uipath/
 

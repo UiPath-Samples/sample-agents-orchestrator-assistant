@@ -1,0 +1,165 @@
+{
+  "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+  "$id": "entry-points.json",
+  "entryPoints": [
+    {
+      "filePath": "/content/agent.json",
+      "uniqueId": "70e12bc6-e190-55f5-90a9-00e02f8781b0",
+      "type": "agent",
+      "input": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "folders": {
+            "type": "string",
+            "default": "tenant",
+            "description": "Optional. Comma-separated Orchestrator folder paths to cover including their child folders, or 'tenant' for every folder the robot account can see. Default 'tenant'."
+          },
+          "windowHours": {
+            "type": "integer",
+            "default": 24,
+            "description": "Optional. Reporting window length in hours ending at `to`, 1 to 720. Default 24."
+          },
+          "to": {
+            "type": "string",
+            "description": "Optional UTC end of the window, ISO 8601 such as 2026-09-15T06:00:00Z. Defaults to now."
+          },
+          "focus": {
+            "type": "string",
+            "description": "Optional area to prioritise: a process, queue, host, folder or business area."
+          },
+          "template": {
+            "type": "string",
+            "description": "Optional requester instructions for structure, section names, owner groups, categories and thresholds. Never a source of facts."
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "report",
+          "status",
+          "window",
+          "keyFigures",
+          "coverage",
+          "dataSources"
+        ],
+        "properties": {
+          "report": {
+            "type": "string",
+            "description": "The full report in Markdown, ready to send."
+          },
+          "status": {
+            "type": "string",
+            "description": "complete when every requested folder and collector was covered without ceilings or errors; otherwise partial."
+          },
+          "window": {
+            "type": "object",
+            "description": "The UTC window actually analysed.",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "hours": {
+                "type": "integer"
+              }
+            }
+          },
+          "keyFigures": {
+            "type": "object",
+            "description": "Headline numbers copied from tool results.",
+            "properties": {
+              "overallStatus": {
+                "type": "string",
+                "description": "Healthy, Monitoring, Degraded or Critical."
+              },
+              "totalJobs": {
+                "type": "integer"
+              },
+              "successful": {
+                "type": "integer"
+              },
+              "faulted": {
+                "type": "integer"
+              },
+              "stopped": {
+                "type": "integer"
+              },
+              "notCompleted": {
+                "type": "integer",
+                "description": "Running, Pending, Suspended at window end."
+              },
+              "successRate": {
+                "type": "number",
+                "description": "successful divided by completed jobs (successful + faulted + stopped), 0..1."
+              },
+              "processesImpacted": {
+                "type": "integer"
+              },
+              "falseGreenParents": {
+                "type": "integer"
+              },
+              "triggersAtRisk": {
+                "type": "integer"
+              },
+              "queuesAtRisk": {
+                "type": "integer"
+              }
+            }
+          },
+          "coverage": {
+            "type": "object",
+            "description": "What was and was not covered.",
+            "properties": {
+              "foldersRequested": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "foldersCovered": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "foldersNotFound": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "partialReasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "toolRounds": {
+                "type": "integer"
+              }
+            }
+          },
+          "dataSources": {
+            "type": "array",
+            "description": "Which tools produced which sections, for traceability.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string"
+                },
+                "usedFor": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

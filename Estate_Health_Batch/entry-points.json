@@ -1,0 +1,226 @@
+{
+  "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+  "$id": "entry-points.json",
+  "entryPoints": [
+    {
+      "filePath": "content/Workflow.json",
+      "uniqueId": "106ea128-d43a-566c-93b7-8f7296028340",
+      "type": "Api",
+      "input": {
+        "type": "object",
+        "title": "Estate Health Batch inputs",
+        "description": "Deterministically reconcile Robot job execution status across a bounded Orchestrator folder scope. Never scans beyond folderScope; halts and reports partial coverage on any page/runtime/output ceiling hit.",
+        "properties": {
+          "folderScope": {
+            "type": "string",
+            "description": "Orchestrator folder path to scan, as FullyQualifiedName gives it (e.g. 'Shared/Automation'). The folder itself and its subfolders are scanned (FullyQualifiedName equal to it, or starting with it plus '/'), and jobs within them; a sibling such as 'Shared/Automation-Archive' is not."
+          },
+          "pageCeiling": {
+            "type": "integer",
+            "default": 50,
+            "minimum": 1,
+            "maximum": 500,
+            "description": "Maximum OData pages fetched per loop (Folders resolution and Jobs accumulation are each independently bounded by this ceiling)."
+          },
+          "runtimeCeiling": {
+            "type": "integer",
+            "default": 300,
+            "minimum": 30,
+            "maximum": 480,
+            "description": "Maximum wall-clock seconds, 30 to 480, before the batch halts and reports partial coverage. Defaults to 300. Serverless jobs are stopped at 600 seconds, so the ceiling cannot be set higher."
+          },
+          "folderPageSize": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "jobPageSize": {
+            "type": "integer",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 100
+          },
+          "maxFolders": {
+            "type": "integer",
+            "default": 200,
+            "minimum": 1,
+            "maximum": 2000,
+            "description": "Output ceiling on the number of distinct folder IDs collected under folderScope."
+          },
+          "maxJobs": {
+            "type": "integer",
+            "default": 5000,
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "Output ceiling on the number of jobs classified across the resolved folders."
+          },
+          "maxOutputRows": {
+            "type": "integer",
+            "default": 200,
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Maximum total evidence sample rows returned across healthySummary/ambiguousSummary samples (counts are never truncated by this ceiling, only the illustrative samples)."
+          },
+          "samplePerCategory": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Maximum evidence sample rows kept per classification category (successful / faulted / ambiguous)."
+          }
+        },
+        "required": [
+          "folderScope"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "title": "Estate Health Batch result",
+        "description": "Robot job-execution health reconciliation, bounded to folderScope. Never claims a settled business outcome -- only Robot-execution-status reconciliation (successful/faulted are knowable; everything else is ambiguous).",
+        "properties": {
+          "healthySummary": {
+            "type": "object",
+            "description": "Counts and bounded evidence samples for jobs whose Robot execution status is definitively knowable (Successful or Faulted).",
+            "properties": {
+              "successful": {
+                "type": "integer"
+              },
+              "faulted": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              },
+              "samples": {
+                "type": "object",
+                "properties": {
+                  "successful": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "faulted": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "successful",
+              "faulted",
+              "total",
+              "samples"
+            ],
+            "additionalProperties": false
+          },
+          "ambiguousSummary": {
+            "type": "object",
+            "description": "Counts and bounded evidence samples for jobs whose Robot execution status could not be reconciled to Successful/Faulted (non-terminal or unmapped state). Never a fabricated business-outcome conclusion.",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "byState": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "samples": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "total",
+              "byState",
+              "samples",
+              "note"
+            ],
+            "additionalProperties": false
+          },
+          "coverage": {
+            "type": "object",
+            "description": "Explicit scan-coverage report. complete is false, with a specific reason, on any page/runtime/output ceiling hit or upstream error -- never silently reported as complete.",
+            "properties": {
+              "complete": {
+                "type": "boolean"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "folderScope": {
+                "type": "string"
+              },
+              "foldersScanned": {
+                "type": "integer"
+              },
+              "foldersPages": {
+                "type": "integer"
+              },
+              "foldersComplete": {
+                "type": "boolean"
+              },
+              "jobsScanned": {
+                "type": "integer"
+              },
+              "jobsPages": {
+                "type": "integer"
+              },
+              "jobsComplete": {
+                "type": "boolean"
+              },
+              "elapsedSeconds": {
+                "type": "integer"
+              },
+              "ceilings": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "complete",
+              "reason",
+              "reasons",
+              "folderScope",
+              "foldersScanned",
+              "foldersPages",
+              "foldersComplete",
+              "jobsScanned",
+              "jobsPages",
+              "jobsComplete",
+              "elapsedSeconds",
+              "ceilings"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "healthySummary",
+          "ambiguousSummary",
+          "coverage"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "Get_Sessions",
+    "kind": "package",
+    "apiVersion": "orchestrator.uipath.com/v1",
+    "projectKey": "f333947d-a7b1-458c-8998-5a23ba22a3fd",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "name": "Get_Sessions"
+    },
+    "locks": [],
+    "key": "7038c286-6da5-4eaa-8302-1b33430dd192",
+    "files": []
+  }
+}

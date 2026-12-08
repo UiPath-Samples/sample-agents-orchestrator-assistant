@@ -1,0 +1,28 @@
+{
+  "docVersion": "1.0.0",
+  "resource": {
+    "name": "UiPath Orchestrator",
+    "kind": "connection",
+    "type": "uipath-uipath-orchestrator",
+    "apiVersion": "integrationservice.uipath.com/v1",
+    "isOverridable": true,
+    "dependencies": [],
+    "runtimeDependencies": [],
+    "folders": [
+      {
+        "fullyQualifiedName": "solution_folder"
+      }
+    ],
+    "spec": {
+      "connectorName": "UiPath Orchestrator",
+      "name": "UiPath Orchestrator",
+      "authenticationType": "AuthenticateAfterDeployment",
+      "connectorVersion": "1.14.1",
+      "connectorKey": "uipath-uipath-orchestrator",
+      "pollingInterval": 5
+    },
+    "locks": [],
+    "key": "65e4e33f-1e0a-45a3-9b01-0249d625620d",
+    "files": []
+  }
+}
